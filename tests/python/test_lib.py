@@ -93,6 +93,44 @@ def test_parse_summary(lib):
     assert none["status"] == "no_record" and none["attendance"] is None and none["v3HomeTeamId"] is None
 
 
+def games_fixture() -> pl.DataFrame:
+    # Team 1: 100 three times, 90 three times (tie -> 100), one 80, one missing.
+    # Team 2: no value three times. One neutral game. One no_record game.
+    rows = [
+        ("nba", 2024, 1, False, 100, 1, "ok"), ("nba", 2024, 1, False, 100, 1, "ok"),
+        ("nba", 2024, 1, False, 100, 0, "ok"), ("nba", 2024, 1, False, 90, 0, "ok"),
+        ("nba", 2024, 1, False, 90, 0, "ok"), ("nba", 2024, 1, False, 90, 1, "ok"),
+        ("nba", 2024, 1, False, 80, 0, "ok"), ("nba", 2024, 1, False, None, 0, "ok"),
+        ("nba", 2024, 2, False, 50, 1, "ok"), ("nba", 2024, 2, False, 60, 0, "ok"),
+        ("nba", 2024, 2, True, 70, 1, "ok"),
+        ("nba", 2024, 2, False, None, None, "no_record"),
+        ("nba", 2024, 2, False, None, None, "missing"),
+    ]
+    return pl.DataFrame(rows, schema={"league": pl.Utf8, "season": pl.Int64, "homeTeamId": pl.Int64,
+                                      "neutral": pl.Boolean, "attendance": pl.Int64, "sellout": pl.Int64,
+                                      "status": pl.Utf8}, orient="row")
+
+
+def test_repeat_value(lib):
+    assert lib.repeat_value([100, 100, 100, 90, 90, 90, 80, None]) == 100
+    assert lib.repeat_value([90, 90, 90, 90, 100, 100, 100]) == 90
+    assert lib.repeat_value([50, 60, 60]) is None
+    assert lib.repeat_value([]) is None
+
+
+def test_coverage(lib):
+    c = lib.coverage(games_fixture()).row(0, named=True)
+    assert c == {"league": "nba", "season": 2024, "games": 12, "harvested": 11, "no_record": 1,
+                 "filled": 9, "sellout_flags": 4, "filled_share": 0.75}
+
+
+def test_sellout_agreement(lib):
+    a = lib.sellout_agreement(games_fixture()).row(0, named=True)
+    # Team 1 only (team 2 has no repeat value): 7 games with attendance.
+    assert a == {"league": "nba", "season": 2024, "games": 7, "both": 2, "flag_only": 1,
+                 "repeat_only": 1, "neither": 3, "agreement": 5 / 7}
+
+
 def test_read_summary_roundtrip(lib, tmp_path):
     p = tmp_path / "g.json.gz"
     with gzip.open(p, "wt", encoding="utf-8") as f:

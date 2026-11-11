@@ -74,6 +74,39 @@ test_that("parse_summary reads the fields", {
   expect_true(is.na(none$attendance)); expect_true(is.na(none$v3HomeTeamId))
 })
 
+games_fixture <- function() {
+  tibble::tribble(
+    ~league, ~season, ~homeTeamId, ~neutral, ~attendance, ~sellout, ~status,
+    "nba", 2024L, 1, FALSE, 100, 1, "ok", "nba", 2024L, 1, FALSE, 100, 1, "ok",
+    "nba", 2024L, 1, FALSE, 100, 0, "ok", "nba", 2024L, 1, FALSE, 90, 0, "ok",
+    "nba", 2024L, 1, FALSE, 90, 0, "ok", "nba", 2024L, 1, FALSE, 90, 1, "ok",
+    "nba", 2024L, 1, FALSE, 80, 0, "ok", "nba", 2024L, 1, FALSE, NA, 0, "ok",
+    "nba", 2024L, 2, FALSE, 50, 1, "ok", "nba", 2024L, 2, FALSE, 60, 0, "ok",
+    "nba", 2024L, 2, TRUE, 70, 1, "ok",
+    "nba", 2024L, 2, FALSE, NA, NA, "no_record",
+    "nba", 2024L, 2, FALSE, NA, NA, "missing"
+  )
+}
+
+test_that("repeat_value takes the most common value seen 3+ times", {
+  expect_equal(repeat_value(c(100, 100, 100, 90, 90, 90, 80, NA)), 100)
+  expect_equal(repeat_value(c(90, 90, 90, 90, 100, 100, 100)), 90)
+  expect_true(is.na(repeat_value(c(50, 60, 60))))
+  expect_true(is.na(repeat_value(numeric())))
+})
+
+test_that("coverage counts per league-season", {
+  c <- coverage(games_fixture())
+  expect_equal(as.list(c), list(league = "nba", season = 2024L, games = 12L, harvested = 11L,
+                                no_record = 1L, filled = 9L, sellout_flags = 4L, filled_share = 0.75))
+})
+
+test_that("sellout_agreement compares the flag with the repeat value", {
+  a <- sellout_agreement(games_fixture())
+  expect_equal(as.list(a), list(league = "nba", season = 2024L, games = 7L, both = 2L, flag_only = 1L,
+                                repeat_only = 1L, neither = 3L, agreement = 5 / 7))
+})
+
 test_that("read_summary reads a gzip file", {
   p <- tempfile(fileext = ".json.gz")
   con <- gzfile(p, "w"); writeLines(jsonlite::toJSON(v3(), auto_unbox = TRUE), con); close(con)

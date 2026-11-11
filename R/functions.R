@@ -71,6 +71,50 @@ log_problems <- function(logs) {
   )
 }
 
+REPEAT_MIN <- 3L  # step 3 diagnostic only; the capacity rule is step 4's
+
+# The most common attendance value that occurs min_count or more times (ties
+# go to the higher value); NA when no value repeats that often.
+repeat_value <- function(attendance, min_count = REPEAT_MIN) {
+  a <- attendance[!is.na(attendance)]
+  if (!length(a)) return(NA_real_)
+  tab <- table(a)
+  v <- as.numeric(names(tab)); n <- as.integer(tab)
+  keep <- n >= min_count
+  if (!any(keep)) return(NA_real_)
+  v <- v[keep]; n <- n[keep]
+  max(v[n == max(n)])
+}
+
+# Per league-season, over games that are not neutral.
+coverage <- function(games) {
+  games |>
+    filter(!neutral) |>
+    group_by(league, season) |>
+    summarise(games = n(), harvested = sum(status != "missing"),
+              no_record = sum(status == "no_record"), filled = sum(!is.na(attendance)),
+              sellout_flags = sum(sellout == 1, na.rm = TRUE), .groups = "drop") |>
+    mutate(filled_share = filled / games) |>
+    arrange(league, season)
+}
+
+# Per league-season: the V3 sellout flag against "at or above the
+# team-season's repeat value".
+sellout_agreement <- function(games) {
+  games |>
+    filter(!neutral, !is.na(attendance), !is.na(sellout)) |>
+    group_by(league, season, homeTeamId) |>
+    mutate(rep = repeat_value(attendance)) |>
+    ungroup() |>
+    filter(!is.na(rep)) |>
+    mutate(at = attendance >= rep, flag = sellout == 1) |>
+    group_by(league, season) |>
+    summarise(games = n(), both = sum(flag & at), flag_only = sum(flag & !at),
+              repeat_only = sum(!flag & at), neither = sum(!flag & !at), .groups = "drop") |>
+    mutate(agreement = (both + neither) / games) |>
+    arrange(league, season)
+}
+
 summary_path <- function(game_id) {
   file.path(SUMMARY, league_from_game_id(game_id), season_from_game_id(game_id),
             paste0(game_id, ".json.gz"))

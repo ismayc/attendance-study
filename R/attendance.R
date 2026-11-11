@@ -52,6 +52,15 @@ out <- g |>
   arrange(gameId)
 
 readr::write_csv(out, file.path(ROOT, "data", "games_r.csv"), na = "")
+
+# Step 3 tables (python/04_coverage.py), from R's own game table.
+cov <- coverage(out) |>
+  mutate(review = purrr::pmap_chr(
+    list(harvested < games, no_record > 0, filled_share < 0.95),
+    function(a, b, c) paste(c("not fully harvested", "no record", "filled under 95%")[c(a, b, c)],
+                            collapse = "; ")))
+readr::write_csv(cov, file.path(ROOT, "data", "coverage_r.csv"), na = "")
+readr::write_csv(sellout_agreement(out), file.path(ROOT, "data", "sellout_agreement_r.csv"), na = "")
 for (p in head(problems, 50)) cat("PROBLEM", p, "\n")
 cat(sprintf("games (R): %d rows, %d problems\n", nrow(out), length(problems)))
 if (length(problems)) quit(status = 1)

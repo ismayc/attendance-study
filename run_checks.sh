@@ -21,6 +21,13 @@ if [ ! -d data/raw/summary ]; then
   exit 0
 fi
 
+if pgrep -f "python/01_harvest.py" >/dev/null; then
+  echo
+  echo "=== data steps skipped: a harvest is running, so the cache is still growing ==="
+  $PY -I -W ignore python/01_harvest.py --check | tail -1
+  exit 0
+fi
+
 echo
 echo "=== harvest cache: every file reads, no stray .part files ==="
 $PY -I -W ignore python/01_harvest.py --check | tail -1
@@ -28,6 +35,10 @@ $PY -I -W ignore python/01_harvest.py --check | tail -1
 echo
 echo "=== game table: reproduces, log and home-team gates ==="
 $PY -I -W ignore python/02_games.py --check | tail -1
+
+echo
+echo "=== step 3: coverage and sellout tables reproduce ==="
+$PY -I -W ignore python/04_coverage.py --check | tail -1
 
 echo
 echo "=== reconciliation: R vs Python, every table ==="

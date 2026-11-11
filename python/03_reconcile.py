@@ -18,6 +18,8 @@ TOL = 1e-9
 # (Python file, R file, key columns)
 PAIRS = [
     (ROOT / "data" / "games.csv", ROOT / "data" / "games_r.csv", ["gameId"]),
+    (ROOT / "output" / "coverage.csv", ROOT / "data" / "coverage_r.csv", ["league", "season"]),
+    (ROOT / "output" / "sellout_agreement.csv", ROOT / "data" / "sellout_agreement_r.csv", ["league", "season"]),
 ]
 
 

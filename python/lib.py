@@ -114,6 +114,68 @@ def log_problems(logs: pl.DataFrame) -> list[str]:
     return bad
 
 
+REPEAT_MIN = 3   # step 3 diagnostic only; the capacity rule is step 4's
+
+
+def repeat_value(attendance: list[int | None], min_count: int = REPEAT_MIN) -> int | None:
+    """The most common attendance value that occurs min_count or more times
+    (ties go to the higher value); None when no value repeats that often.
+    A step 3 diagnostic for the sellout flag, not the capacity rule."""
+    counts: dict[int, int] = {}
+    for a in attendance:
+        if a is not None:
+            counts[a] = counts.get(a, 0) + 1
+    best = [(n, v) for v, n in counts.items() if n >= min_count]
+    return max(best)[1] if best else None
+
+
+def coverage(games: pl.DataFrame) -> pl.DataFrame:
+    """Per league-season, over games that are not neutral: games, harvested
+    (status not missing), no_record, filled (attendance present),
+    filled_share = filled / games, sellout_flags (sellout == 1)."""
+    g = games.filter(~pl.col("neutral"))
+    return (
+        g.group_by("league", "season")
+        .agg(
+            pl.len().alias("games"),
+            (pl.col("status") != "missing").sum().alias("harvested"),
+            (pl.col("status") == "no_record").sum().alias("no_record"),
+            pl.col("attendance").is_not_null().sum().alias("filled"),
+            (pl.col("sellout") == 1).sum().alias("sellout_flags"),
+        )
+        .with_columns((pl.col("filled") / pl.col("games")).alias("filled_share"))
+        .sort("league", "season")
+    )
+
+
+def sellout_agreement(games: pl.DataFrame) -> pl.DataFrame:
+    """Per league-season, over non-neutral games with attendance and a
+    sellout flag in team-seasons that have a repeat value: games, both
+    (flag 1 and at or above the repeat), flag_only, repeat_only, neither,
+    agreement = (both + neither) / games."""
+    g = games.filter(~pl.col("neutral") & pl.col("attendance").is_not_null() & pl.col("sellout").is_not_null())
+    reps = g.group_by("league", "season", "homeTeamId").agg(
+        pl.col("attendance").map_batches(
+            lambda s: pl.Series([repeat_value(s.to_list())], dtype=pl.Int64), returns_scalar=True
+        ).alias("repeat")
+    )
+    g = g.join(reps, on=["league", "season", "homeTeamId"]).filter(pl.col("repeat").is_not_null())
+    at = pl.col("attendance") >= pl.col("repeat")
+    flag = pl.col("sellout") == 1
+    return (
+        g.group_by("league", "season")
+        .agg(
+            pl.len().alias("games"),
+            (flag & at).sum().alias("both"),
+            (flag & ~at).sum().alias("flag_only"),
+            (~flag & at).sum().alias("repeat_only"),
+            (~flag & ~at).sum().alias("neither"),
+        )
+        .with_columns(((pl.col("both") + pl.col("neither")) / pl.col("games")).alias("agreement"))
+        .sort("league", "season")
+    )
+
+
 def summary_path(game_id: str) -> Path:
     return SUMMARY / league_from_game_id(game_id) / str(season_from_game_id(game_id)) / f"{game_id}.json.gz"
 
