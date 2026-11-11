@@ -21,7 +21,11 @@ if [ ! -d data/raw/summary ]; then
   exit 0
 fi
 
-if pgrep -f "python/01_harvest.py" >/dev/null; then
+# A harvest counts as running when its log changed in the last 5 minutes and
+# has no "BATCH DONE" line (the sandbox cannot list processes).
+LOG=data/logs/harvest.log
+if [ -f "$LOG" ] && ! grep -q "BATCH DONE" "$LOG" \
+   && [ $(( $(date +%s) - $(stat -f %m "$LOG") )) -lt 300 ]; then
   echo
   echo "=== data steps skipped: a harvest is running, so the cache is still growing ==="
   $PY -I -W ignore python/01_harvest.py --check | tail -1
