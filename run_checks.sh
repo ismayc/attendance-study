@@ -1,0 +1,35 @@
+#!/bin/bash
+# Every check in this repo: unit tests in both languages, the harvest cache,
+# the game table rebuild, and the R reconcile. Non-zero exit on any failure.
+# PY overrides the interpreter (the family orchestrator sets it to the
+# shared venv). Steps that need the harvest cache are skipped, with a note,
+# until data/raw/summary exists.
+set -euo pipefail
+cd "$(dirname "$0")"
+PY=${PY:-../.venv/bin/python}
+
+echo "=== unit tests: Python (pytest) ==="
+$PY -W ignore -m pytest tests/python -q -p no:cacheprovider
+
+echo
+echo "=== unit tests: R (testthat) ==="
+(cd tests/R && Rscript -e 'r <- as.data.frame(testthat::test_dir(".", reporter = "silent", stop_on_failure = TRUE)); cat(sum(r$nb), "R expectations passed\n")')
+
+if [ ! -d data/raw/summary ]; then
+  echo
+  echo "=== data steps skipped: no harvest cache (data/raw/summary) on this machine ==="
+  exit 0
+fi
+
+echo
+echo "=== harvest cache: every file reads, no stray .part files ==="
+$PY -I -W ignore python/01_harvest.py --check | tail -1
+
+echo
+echo "=== game table: reproduces, log and home-team gates ==="
+$PY -I -W ignore python/02_games.py --check | tail -1
+
+echo
+echo "=== reconciliation: R vs Python, every table ==="
+Rscript R/attendance.R >/dev/null 2>&1
+$PY -I -W ignore python/03_reconcile.py | tail -1

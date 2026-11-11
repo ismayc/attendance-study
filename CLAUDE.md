@@ -33,8 +33,14 @@ anything that will go public.
   - WNBA 1997, 2002, and 2003 had no attendance in any sampled game. The
     2020 WNBA bubble has no summary record. Single empty games occur in
     seasons that otherwise have values.
-  - The V3 arena name is the current name, not the historical one (a 1996
-    Celtics game says TD Garden), so it cannot date an arena move.
+  - The V3 arena name is often the current name, not the historical one
+    (a 1996 Celtics game says TD Garden), but not always (a 1997 Sparks
+    game says Great Western Forum). It cannot date an arena move until the
+    census shows which rule holds.
+  - A game V3 has no data for comes back as HTTP 200 with a null
+    `gameId` (WNBA 2020); the parse step marks it `no_record`.
+  - The sandbox cannot write anywhere under `data/` (the
+    `Edit(/data/raw/**)` rule); the harvest runs in Chester's shell.
   - The early `sellout` flag looks wrong (18,624 in 1996 with sellout 0).
     The first season it can be trusted from is unverified.
   - Attendance is tickets distributed, not people in seats, and the

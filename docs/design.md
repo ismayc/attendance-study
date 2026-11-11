@@ -38,6 +38,31 @@ games; evidence in `docs/findings/attendance-data-sources.md`):
    game, so a WNBA series skips those seasons unless another source fills
    them.
 
+Harvest (November 11, 2026, plan approved by Chester):
+
+9. **One cached V3 response per game**, the full response text exactly as
+   returned, gzip-compressed, at
+   `data/raw/summary/<league>/<season>/<gameId>.json.gz`
+   (`python/01_harvest.py`). Why the full response: later parts can use the
+   officials, broadcasters, and arena block with no second harvest. Only an
+   HTTP 200 answer that parses is saved, including the null record V3 gives
+   for a game it has no data for. One request per game, a 1.5-second pause,
+   three attempts, and a fresh process after two failed games in a row. The
+   first batch is the WNBA (1997 to 2026) and NBA 2023-24 to 2025-26; the
+   rest of the NBA waits until the definitions hold on that batch.
+10. **A season is named by its start year, taken from the game ID**
+    (characters 4 and 5). The NBA game log files are named by the end year
+    (`nba_2026_rs.csv` is 2025-26), so the file name is never used as the
+    season.
+11. **The `Edit(/data/raw/**)` rule stays** (Chester, option 1). Only the
+    harvest script writes `data/raw/summary/`. The OS sandbox blocks every
+    write under `data/` from Claude's commands, so the harvest runs in
+    Chester's shell and Claude only reads the cache.
+12. **Neutral-site games** (no home row in the game log: NBA Cup semifinals
+    and games abroad) take their home and road teams from V3 and carry
+    `neutral = true`. They leave the home-attendance sample. Unverified
+    until the census: V3 `isNeutral` is true for each.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
@@ -54,4 +79,12 @@ To settle in plan mode before the step that needs each one:
 
 ## Data checks
 
-To be added as each step is built.
+- Harvest cache (`01_harvest.py --check`): every file reads, no stray
+  `.part` file.
+- Game logs (`lib.log_problems`): two rows per game, at most one home row,
+  the season from the game ID equal to the file's `SEASON_ID`.
+- Game table (`02_games.py --check`): reproduces; on every non-neutral
+  record the V3 home and road teams equal the log's; every game with no
+  home row in the log has V3 `isNeutral` true.
+- Reconcile (`03_reconcile.py`): `data/games.csv` against R's
+  `data/games_r.csv`, cell by cell within 1e-9.

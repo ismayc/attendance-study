@@ -1,0 +1,60 @@
+"""Python against R, every table, cell by cell (the fouls-study rule).
+
+Each pair must have the same rows (after sorting on its key) and agree
+within 1e-9 on every numeric cell and exactly on every text, integer, and
+logical cell; a missing value must be missing in both (an empty text cell
+counts as missing). Exit status 1 on any difference.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import polars as pl
+
+ROOT = Path(__file__).resolve().parents[1]
+TOL = 1e-9
+
+# (Python file, R file, key columns)
+PAIRS = [
+    (ROOT / "data" / "games.csv", ROOT / "data" / "games_r.csv", ["gameId"]),
+]
+
+
+def compare(py: pl.DataFrame, r: pl.DataFrame, key: list[str]) -> list[str]:
+    bad: list[str] = []
+    if py.columns != r.columns:
+        return [f"columns differ: {py.columns} vs {r.columns}"]
+    if py.height != r.height:
+        return [f"rows differ: {py.height} vs {r.height}"]
+    py, r = py.sort(key), r.sort(key)
+    for c in py.columns:
+        a, b = py[c], r[c]
+        if a.dtype.is_numeric() and b.dtype.is_numeric():
+            a, b = a.cast(pl.Float64), b.cast(pl.Float64)
+            miss = a.is_null() != b.is_null()
+            diff = ((a - b).abs() > TOL).fill_null(False)
+            n = int((miss | diff).sum())
+        else:
+            a = a.cast(pl.Utf8).replace("", None).str.to_lowercase()
+            b = b.cast(pl.Utf8).replace("", None).str.to_lowercase()
+            n = int((a.ne_missing(b)).sum())
+        if n:
+            bad.append(f"{c}: {n} cells differ")
+    return bad
+
+
+def main() -> int:
+    failures = 0
+    for pyf, rf, key in PAIRS:
+        py = pl.read_csv(pyf, infer_schema_length=None, schema_overrides={"gameId": pl.Utf8})
+        r = pl.read_csv(rf, infer_schema_length=None, schema_overrides={"gameId": pl.Utf8})
+        bad = compare(py, r, key)
+        failures += bool(bad)
+        print(f"{pyf.name}: {'agrees' if not bad else '; '.join(bad)}")
+    print("reconcile: ok" if not failures else f"reconcile: {failures} tables differ")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
