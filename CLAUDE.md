@@ -27,18 +27,25 @@ anything that will go public.
   attendance value in a team-season, since a sold-out arena reports the
   same number game after game (decision 3 in `docs/design.md`). A
   team-season that seldom sells out gives only a lower bound.
-- **Known issues** (sampled November 10, 2026, about 130 games; see
-  `docs/findings/attendance-data-sources.md`):
+- **Known issues** (sample of November 10, 2026, and the census of
+  November 11, 2026, WNBA all seasons and NBA 2023-24 on; see
+  `docs/findings/attendance-census-first-batch.md`):
   - Use V3, not `BoxScoreSummaryV2`: V2 returns None for NBA 2025-26.
-  - WNBA 1997, 2002, and 2003 had no attendance in any sampled game. The
-    2020 WNBA bubble has no summary record. Single empty games occur in
-    seasons that otherwise have values.
+  - WNBA 1997, 2002, and 2003 have no attendance (0 of 112, 1 of 256, 0
+    of 238). WNBA 2020 has records but no attendance. Single empty games
+    occur in seasons that otherwise have values.
+  - The WNBA `sellout` flag is 0 in every game before 2010.
+  - Off-site "home" games (NBA Cup semifinals 2023, Mexico City, Paris,
+    Austin) carry a home team in both the log and V3, so `neutral` misses
+    them. `arenaId` also changes with a naming-rights change (Cleveland
+    and Phoenix 2024-25), so a new ID is not proof of a move.
   - The V3 arena name is often the current name, not the historical one
     (a 1996 Celtics game says TD Garden), but not always (a 1997 Sparks
     game says Great Western Forum). It cannot date an arena move until the
     census shows which rule holds.
   - A game V3 has no data for comes back as HTTP 200 with a null
-    `gameId` (WNBA 2020); the parse step marks it `no_record`.
+    `gameId` (three NBA games of November 19, 2025); the parse step marks
+    it `no_record`.
   - The sandbox cannot write anywhere under `data/` (the
     `Edit(/data/raw/**)` rule); the harvest runs in Chester's shell.
   - The early `sellout` flag looks wrong (18,624 in 1996 with sellout 0).

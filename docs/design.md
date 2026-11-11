@@ -63,8 +63,11 @@ Harvest (November 11, 2026, plan approved by Chester):
     Chester's shell and Claude only reads the cache.
 12. **Neutral-site games** (no home row in the game log: NBA Cup semifinals
     and games abroad) take their home and road teams from V3 and carry
-    `neutral = true`. They leave the home-attendance sample. Unverified
-    until the census: V3 `isNeutral` is true for each.
+    `neutral = true`. They leave the home-attendance sample. Checked in the
+    census (November 11, 2026): V3 `isNeutral` is true for all 10 and false
+    for every other game. Off-site games that keep a home team (2023 NBA
+    Cup semifinals, Mexico City, Paris, Austin) are not caught by this
+    rule; how they are handled is part of the capacity-rule plan.
 
 ## Open design choices
 
