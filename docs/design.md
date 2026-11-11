@@ -47,7 +47,10 @@ Harvest (November 11, 2026, plan approved by Chester):
    officials, broadcasters, and arena block with no second harvest. Only an
    HTTP 200 answer that parses is saved, including the null record V3 gives
    for a game it has no data for. One request per game, a 1.5-second pause,
-   three attempts, and a fresh process after two failed games in a row. The
+   three attempts, and a fresh process after two failed games in a row.
+   One harvest at a time, enforced by a lock; `scripts/harvest_batch.sh`
+   runs the queue and retries a crash (added after the collision of
+   November 11, 2026, in `docs/findings/sandbox-and-harvest-setup.md`). The
    first batch is the WNBA (1997 to 2026) and NBA 2023-24 to 2025-26; the
    rest of the NBA waits until the definitions hold on that batch.
 10. **A season is named by its start year, taken from the game ID**

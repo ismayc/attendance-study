@@ -6,7 +6,10 @@ gzip-compressed, to data/raw/summary/<league>/<season>/<gameId>.json.gz.
 Only this script writes there (decision 11 in docs/design.md).
 
 Resumable: a game whose file exists is skipped. A file is written to a
-.part name first and then renamed, so a killed process leaves no half file.
+.<pid>.part name first and then renamed, so a killed process leaves no half
+file. One harvest at a time: a second process finds the lock
+(data/logs/harvest.lock) held and exits with status 4 (LOCKED). Two
+processes on one game crashed the first batch on November 11, 2026.
 Only an HTTP 200 answer that parses as JSON is saved; that includes the
 null record the API returns for a game it has no data for (WNBA 2020).
 Anything else is retried three times (15, 30, 45 seconds apart), then
@@ -21,6 +24,7 @@ pick up (the playoff-series-study and fouls-study pattern):
 from __future__ import annotations
 
 import argparse
+import fcntl
 import gzip
 import json
 import os
@@ -34,6 +38,26 @@ import lib  # noqa: E402
 DELAY = 1.5
 FAIL_STREAK = 2
 STALLED = 3
+LOCKED = 4
+LOCK = lib.DATA / "logs" / "harvest.lock"
+
+
+def acquire_lock(path: Path = LOCK):
+    """An open file holding an exclusive lock, or None when another process
+    holds it. Keep the returned file open for as long as the lock is needed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "a")  # noqa: SIM115  held open on purpose
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
+
+
+def part_path(dest: Path) -> Path:
+    """The temporary name for dest, unique to this process."""
+    return dest.with_name(f"{dest.name}.{os.getpid()}.part")
 
 
 def parse_seasons(text: str | None, league: str) -> list[int]:
@@ -84,7 +108,7 @@ def save(game_id: str) -> bool | None:  # pragma: no cover - network
         print(f"FAILED {game_id}", flush=True)
         return None
     dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_suffix(".part")
+    part = part_path(dest)
     with gzip.open(part, "wt", encoding="utf-8") as f:
         f.write(text)
     os.replace(part, dest)
@@ -138,6 +162,10 @@ def main() -> int:  # pragma: no cover - network
         return check([args.league] if args.league else list(lib.LEAGUES), args.seasons)
     if not args.league:
         ap.error("--league is required unless --check")
+    lock = acquire_lock()
+    if lock is None:
+        print(f"LOCKED: another harvest holds {LOCK.relative_to(lib.ROOT)}; not starting", flush=True)
+        return LOCKED
     ids = wanted(args.league, parse_seasons(args.seasons, args.league))
     have = sum(lib.summary_path(g).exists() for g in ids)
     print(f"{args.league} {args.seasons or 'all'}: {len(ids)} games wanted, {have} on disk", flush=True)
