@@ -69,12 +69,44 @@ Harvest (November 11, 2026, plan approved by Chester):
     Cup semifinals, Mexico City, Paris, Austin) are not caught by this
     rule; how they are handled is part of the capacity-rule plan.
 
+Capacity rule (November 11, 2026, **proposed, awaiting Chester's
+approval**; nothing builds on it until he approves):
+
+13. **Capacity is estimated per arena block**: one team's home games in one
+    season at one `arenaId` (`lib.capacities`, `python/05_capacity.py`).
+    Why blocks, not team-seasons: WNBA teams play a few games at a second,
+    larger arena, and NBA teams play some "home" games abroad or in Austin
+    that the log and V3 do not mark neutral. A block under 8 games is
+    `secondary`: no estimate, and its games leave share-of-capacity work.
+    In each block, in order:
+    1. **Repeat tier:** the most common value seen in 3 or more games
+       (ties to the higher value), kept if it is at least 0.95 times the
+       block's nearest-rank 90th percentile. Why the guard: a low value
+       can repeat by chance in a team that seldom sells out (Lynx 2025,
+       8,821 three times). Why not "at or near the maximum": sold-out
+       arenas often report above their sellout number (Milwaukee, 17,341 in
+       29 games and more in 12).
+    2. **Flag tier:** else, with 5 or more V3 sellout flags, the median
+       attendance of the flagged games. Why: some teams report a new exact
+       count at every sellout (Denver, Chicago). Where both tiers exist,
+       they agree within 2% in all 97 census blocks.
+    3. **Bound tier:** else the block's maximum, a bound only, out of
+       share-of-capacity claims (decision 3).
+
+    A mid-season seat change shows as two repeat values more than 2% apart
+    and is flagged for review, not split (no census block has one). Review
+    flags: a game more than 5% above capacity, a change of more than 2%
+    from the same team and arena's previous estimate, two sellout values.
+    COVID seasons (decision 7) get no estimate. Wikipedia test and
+    failures: `docs/findings/capacity-rule-test.md`.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
 
-- The exact capacity rule: how many repeats make a value "the sellout
-  number", and how a mid-season seat change is handled.
+- Whether the WNBA uses share of capacity at all: its derived values are
+  configured (curtained) capacities that change by season, and most WNBA
+  blocks get only a bound (`docs/findings/capacity-rule-test.md`).
 - The first NBA season of the study (the sample reaches 1983-84; the
   filled share per season decides).
 - The censored model for part 1 (Tobit against a sellout-share report),
@@ -93,4 +125,7 @@ To settle in plan mode before the step that needs each one:
   record the V3 home and road teams equal the log's; every game with no
   home row in the log has V3 `isNeutral` true.
 - Reconcile (`03_reconcile.py`): `data/games.csv` against R's
-  `data/games_r.csv`, cell by cell within 1e-9.
+  `data/games_r.csv`, cell by cell within 1e-9, and the same for the step
+  3 and step 4 tables.
+- Capacity (`05_capacity.py --check`): `output/capacity.csv` and
+  `output/capacity_wikipedia.csv` reproduce.

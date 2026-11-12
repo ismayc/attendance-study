@@ -22,11 +22,12 @@ anything that will go public.
   team-season road draw.
 - **Keys:** `gameId` 10-character text (NBA `002YY...`, WNBA `102YY...`,
   regular season); season is the season start year.
-- **Definitions:** `python/lib.py` and its R twin `R/functions.R` (not
-  written yet). Capacity is derived, not looked up: the most common high
-  attendance value in a team-season, since a sold-out arena reports the
-  same number game after game (decision 3 in `docs/design.md`). A
-  team-season that seldom sells out gives only a lower bound.
+- **Definitions:** `python/lib.py` and its R twin `R/functions.R`.
+  Capacity is derived, not looked up, per arena block (team, season,
+  `arenaId`): the repeated sellout number, else the median of flagged
+  sellouts, else only a bound (decision 13 in `docs/design.md`, proposed
+  November 11, 2026 and not yet approved by Chester; nothing builds on it
+  until he does).
 - **Known issues** (sample of November 10, 2026, and the census of
   November 11, 2026, WNBA all seasons and NBA 2023-24 on; see
   `docs/findings/attendance-census-first-batch.md`):

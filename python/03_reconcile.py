@@ -20,6 +20,10 @@ PAIRS = [
     (ROOT / "data" / "games.csv", ROOT / "data" / "games_r.csv", ["gameId"]),
     (ROOT / "output" / "coverage.csv", ROOT / "data" / "coverage_r.csv", ["league", "season"]),
     (ROOT / "output" / "sellout_agreement.csv", ROOT / "data" / "sellout_agreement_r.csv", ["league", "season"]),
+    (ROOT / "output" / "capacity.csv", ROOT / "data" / "capacity_r.csv",
+     ["league", "season", "homeTeamId", "arenaId"]),
+    (ROOT / "output" / "capacity_wikipedia.csv", ROOT / "data" / "capacity_wikipedia_r.csv",
+     ["league", "season", "homeTeamId", "arenaName"]),
 ]
 
 

@@ -71,19 +71,120 @@ log_problems <- function(logs) {
   )
 }
 
-REPEAT_MIN <- 3L  # step 3 diagnostic only; the capacity rule is step 4's
+REPEAT_MIN <- 3L  # games that make a repeated value (step 3 and the capacity rule)
+
+# Every attendance value seen min_count or more times, as a data frame of
+# value and count, most common first, ties to the higher value.
+repeat_values <- function(attendance, min_count = REPEAT_MIN) {
+  a <- attendance[!is.na(attendance)]
+  if (!length(a)) return(data.frame(value = numeric(), count = integer()))
+  tab <- table(a)
+  d <- data.frame(value = as.numeric(names(tab)), count = as.integer(tab))
+  d <- d[d$count >= min_count, , drop = FALSE]
+  d[order(-d$count, -d$value), , drop = FALSE]
+}
 
 # The most common attendance value that occurs min_count or more times (ties
 # go to the higher value); NA when no value repeats that often.
 repeat_value <- function(attendance, min_count = REPEAT_MIN) {
-  a <- attendance[!is.na(attendance)]
-  if (!length(a)) return(NA_real_)
-  tab <- table(a)
-  v <- as.numeric(names(tab)); n <- as.integer(tab)
-  keep <- n >= min_count
-  if (!any(keep)) return(NA_real_)
-  v <- v[keep]; n <- n[keep]
-  max(v[n == max(n)])
+  r <- repeat_values(attendance, min_count)
+  if (nrow(r)) r$value[1] else NA_real_
+}
+
+# The capacity rule (decision 13; see python/lib.py for the full text).
+BLOCK_MIN <- 8L
+GUARD <- 0.95
+FLAG_MIN <- 5L
+SEAT_CHANGE <- 0.02
+OVER <- 0.05
+COVID_SEASONS <- list(nba = 2020L, wnba = c(2020L, 2021L))
+WIKI_FAIL <- 0.05
+
+# Nearest-rank 90th percentile: the sorted value at 0-based index
+# floor(0.9 * (n - 1) + 0.5).
+p90 <- function(values) {
+  s <- sort(values)
+  s[floor(0.9 * (length(s) - 1) + 0.5) + 1]
+}
+
+# The capacity estimate for one arena block (attendance all present).
+block_capacity <- function(attendance, sellout) {
+  n <- length(attendance)
+  reps <- repeat_values(attendance)
+  flagged <- attendance[!is.na(sellout) & sellout == 1]
+  out <- list(
+    games = n, maxAttendance = max(attendance), p90 = p90(attendance),
+    repeatValue = if (nrow(reps)) reps$value[1] else NA_real_,
+    repeatCount = if (nrow(reps)) reps$count[1] else NA_integer_,
+    secondRepeat = if (nrow(reps) > 1) reps$value[2] else NA_real_,
+    flagGames = length(flagged),
+    flagMedian = if (length(flagged)) as.numeric(median(flagged)) else NA_real_,
+    tier = NA_character_, capacity = NA_real_, overGames = NA_integer_, twoValues = FALSE
+  )
+  if (n < BLOCK_MIN) {
+    out$tier <- "secondary"
+    return(out)
+  }
+  if (nrow(reps) && reps$value[1] >= GUARD * out$p90) {
+    out$tier <- "repeat"; out$capacity <- reps$value[1]
+    if (nrow(reps) > 1 && abs(reps$value[2] - reps$value[1]) / reps$value[1] > SEAT_CHANGE)
+      out$twoValues <- TRUE
+  } else if (length(flagged) >= FLAG_MIN) {
+    out$tier <- "flag"; out$capacity <- out$flagMedian
+  } else {
+    out$tier <- "bound"; out$capacity <- as.numeric(out$maxAttendance)
+  }
+  out$overGames <- sum(attendance > out$capacity * (1 + OVER))
+  out
+}
+
+# One row per arena block, from the game table (see python/lib.py).
+capacities <- function(games) {
+  covid <- rep(FALSE, nrow(games))
+  for (lg in names(COVID_SEASONS))
+    covid <- covid | (games$league == lg & games$season %in% COVID_SEASONS[[lg]])
+  g <- games[games$status == "ok" & !games$neutral & !is.na(games$attendance) & !covid, ] |>
+    arrange(gameId)
+  rows <- g |>
+    group_by(league, season, homeTeamId, arenaId) |>
+    group_modify(function(d, key) {
+      tibble::as_tibble(c(list(arenaName = d$arenaName[1]),
+                          block_capacity(d$attendance, d$sellout)))
+    }) |>
+    ungroup() |>
+    arrange(league, homeTeamId, arenaId, season)
+  est <- rows$tier %in% c("repeat", "flag")
+  prevCapacity <- rep(NA_real_, nrow(rows))
+  last <- list()
+  for (i in seq_len(nrow(rows))) {
+    k <- paste(rows$league[i], rows$homeTeamId[i], rows$arenaId[i])
+    if (est[i]) {
+      if (!is.null(last[[k]])) prevCapacity[i] <- last[[k]]
+      last[[k]] <- rows$capacity[i]
+    }
+  }
+  rows$prevCapacity <- prevCapacity
+  change <- !is.na(prevCapacity) & abs(rows$capacity - prevCapacity) / prevCapacity > SEAT_CHANGE
+  rows$review <- purrr::pmap_chr(
+    list(coalesce(rows$overGames, 0L) > 0, rows$twoValues, change),
+    function(a, b, c) paste(c("over capacity", "two sellout values", "capacity change")[c(a, b, c)],
+                            collapse = "; "))
+  rows |>
+    select(league, season, homeTeamId, arenaId, arenaName, games, maxAttendance, p90, repeatValue,
+           repeatCount, secondRepeat, flagGames, flagMedian, tier, capacity, overGames, prevCapacity,
+           review) |>
+    arrange(league, season, homeTeamId, arenaId)
+}
+
+# Every non-secondary block at an arena in the Wikipedia table.
+capacity_wikipedia <- function(cap, wiki) {
+  w <- wiki |> transmute(league, arenaName = v3Arena, wikiCapacity)
+  cap |>
+    filter(tier != "secondary") |>
+    inner_join(w, by = c("league", "arenaName")) |>
+    select(league, season, homeTeamId, arenaName, tier, capacity, wikiCapacity) |>
+    mutate(diff = (capacity - wikiCapacity) / wikiCapacity, fail = abs(diff) > WIKI_FAIL) |>
+    arrange(league, season, homeTeamId, arenaName)
 }
 
 # Per league-season, over games that are not neutral.

@@ -61,6 +61,12 @@ cov <- coverage(out) |>
                             collapse = "; ")))
 readr::write_csv(cov, file.path(ROOT, "data", "coverage_r.csv"), na = "")
 readr::write_csv(sellout_agreement(out), file.path(ROOT, "data", "sellout_agreement_r.csv"), na = "")
+
+# Step 4 tables (python/05_capacity.py).
+cap <- capacities(out)
+wiki <- readr::read_csv(file.path(ROOT, "reference", "wikipedia_capacity.csv"), show_col_types = FALSE)
+readr::write_csv(cap, file.path(ROOT, "data", "capacity_r.csv"), na = "")
+readr::write_csv(capacity_wikipedia(cap, wiki), file.path(ROOT, "data", "capacity_wikipedia_r.csv"), na = "")
 for (p in head(problems, 50)) cat("PROBLEM", p, "\n")
 cat(sprintf("games (R): %d rows, %d problems\n", nrow(out), length(problems)))
 if (length(problems)) quit(status = 1)

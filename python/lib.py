@@ -21,8 +21,8 @@ Summaries
 ---------
 One BoxScoreSummaryV3 response per game, cached as returned
 (data/raw/summary/<league>/<season>/<gameId>.json.gz). A game the API has
-no record of comes back with HTTP 200 and a null gameId (every WNBA 2020
-bubble game tried, November 11, 2026); its status is "no_record". A record
+no record of comes back with HTTP 200 and a null gameId (three NBA games of
+November 19, 2025); its status is "no_record". A record
 whose attendance is 0 or null has attendance missing: the feed writes 0
 when no count was kept (WNBA 1997, 2002, and 2003).
 """
@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
+import statistics
 from pathlib import Path
 
 import polars as pl
@@ -114,19 +116,152 @@ def log_problems(logs: pl.DataFrame) -> list[str]:
     return bad
 
 
-REPEAT_MIN = 3   # step 3 diagnostic only; the capacity rule is step 4's
+REPEAT_MIN = 3   # games that make a repeated value (step 3 and the capacity rule)
+
+
+def repeat_values(attendance: list[int | None], min_count: int = REPEAT_MIN) -> list[tuple[int, int]]:
+    """(value, count) for every attendance value seen min_count or more
+    times, most common first, ties to the higher value."""
+    counts: dict[int, int] = {}
+    for a in attendance:
+        if a is not None:
+            counts[a] = counts.get(a, 0) + 1
+    return sorted(((v, n) for v, n in counts.items() if n >= min_count), key=lambda x: (-x[1], -x[0]))
 
 
 def repeat_value(attendance: list[int | None], min_count: int = REPEAT_MIN) -> int | None:
     """The most common attendance value that occurs min_count or more times
     (ties go to the higher value); None when no value repeats that often.
-    A step 3 diagnostic for the sellout flag, not the capacity rule."""
-    counts: dict[int, int] = {}
-    for a in attendance:
-        if a is not None:
-            counts[a] = counts.get(a, 0) + 1
-    best = [(n, v) for v, n in counts.items() if n >= min_count]
-    return max(best)[1] if best else None
+    The step 3 diagnostic groups by team-season; the capacity rule uses
+    repeat_values on one arena block."""
+    r = repeat_values(attendance, min_count)
+    return r[0][0] if r else None
+
+
+# The capacity rule (step 4, decision 13 in docs/design.md). One estimate per
+# arena block: one team's home games in one season at one arenaId.
+BLOCK_MIN = 8        # a smaller block is "secondary" (off-site or a second arena)
+GUARD = 0.95         # a repeat value must reach GUARD times the block's p90
+FLAG_MIN = 5         # flagged sellouts needed for the flag tier
+SEAT_CHANGE = 0.02   # two repeat values further apart than this: review
+OVER = 0.05          # a game more than this above capacity: review
+COVID_SEASONS = {"nba": (2020,), "wnba": (2020, 2021)}  # no capacity estimate
+
+
+def p90(values: list[int]) -> int:
+    """Nearest-rank 90th percentile: the sorted value at 0-based index
+    floor(0.9 * (n - 1) + 0.5). Written out so R gives the same value."""
+    s = sorted(values)
+    return s[math.floor(0.9 * (len(s) - 1) + 0.5)]
+
+
+def block_capacity(attendance: list[int], sellout: list[int | None]) -> dict:
+    """The capacity estimate for one arena block (attendance all present).
+
+    tier "secondary": under BLOCK_MIN games, no capacity.
+    tier "repeat": the most common value seen REPEAT_MIN or more times, if
+        it is at least GUARD times the block's p90.
+    tier "flag": else, with FLAG_MIN or more games flagged sellout = 1, the
+        median attendance of those games.
+    tier "bound": else the block's maximum, a bound, not an estimate.
+    overGames: games more than OVER above capacity. twoValues: the top two
+    repeat values differ by more than SEAT_CHANGE (repeat tier only).
+    """
+    n = len(attendance)
+    reps = repeat_values(attendance)
+    flagged = [a for a, s in zip(attendance, sellout) if s == 1]
+    out = {
+        "games": n, "maxAttendance": max(attendance), "p90": p90(attendance),
+        "repeatValue": reps[0][0] if reps else None, "repeatCount": reps[0][1] if reps else None,
+        "secondRepeat": reps[1][0] if len(reps) > 1 else None,
+        "flagGames": len(flagged), "flagMedian": float(statistics.median(flagged)) if flagged else None,
+        "tier": None, "capacity": None, "overGames": None, "twoValues": False,
+    }
+    if n < BLOCK_MIN:
+        out["tier"] = "secondary"
+        return out
+    if reps and reps[0][0] >= GUARD * out["p90"]:
+        out["tier"], out["capacity"] = "repeat", float(reps[0][0])
+        if len(reps) > 1 and abs(reps[1][0] - reps[0][0]) / reps[0][0] > SEAT_CHANGE:
+            out["twoValues"] = True
+    elif len(flagged) >= FLAG_MIN:
+        out["tier"], out["capacity"] = "flag", out["flagMedian"]
+    else:
+        out["tier"], out["capacity"] = "bound", float(out["maxAttendance"])
+    out["overGames"] = sum(a > out["capacity"] * (1 + OVER) for a in attendance)
+    return out
+
+
+CAPACITY_COLS = [
+    "league", "season", "homeTeamId", "arenaId", "arenaName", "games", "maxAttendance", "p90",
+    "repeatValue", "repeatCount", "secondRepeat", "flagGames", "flagMedian", "tier", "capacity",
+    "overGames", "prevCapacity", "review",
+]
+
+
+def capacities(games: pl.DataFrame) -> pl.DataFrame:
+    """One row per arena block, from the game table: games with status ok,
+    not neutral, attendance present, outside COVID_SEASONS.
+
+    prevCapacity: the capacity of the same team and arenaId in the nearest
+    earlier season with a repeat or flag estimate (when this block has one).
+    review lists, joined by "; ": "over capacity" (overGames > 0), "two
+    sellout values", "capacity change" (more than SEAT_CHANGE from
+    prevCapacity).
+    """
+    covid = pl.lit(False)
+    for lg, seasons in COVID_SEASONS.items():
+        covid = covid | ((pl.col("league") == lg) & pl.col("season").is_in(list(seasons)))
+    g = games.filter((pl.col("status") == "ok") & ~pl.col("neutral") & pl.col("attendance").is_not_null() & ~covid)
+    rows = []
+    for key, d in g.sort("gameId").group_by(["league", "season", "homeTeamId", "arenaId"], maintain_order=True):
+        b = block_capacity(d["attendance"].to_list(), d["sellout"].to_list())
+        rows.append({"league": key[0], "season": key[1], "homeTeamId": key[2], "arenaId": key[3],
+                     "arenaName": d["arenaName"][0], **b})
+    est = {"repeat", "flag"}
+    prev: dict[tuple, float] = {}
+    for r in sorted(rows, key=lambda r: (r["league"], r["homeTeamId"], r["arenaId"], r["season"])):
+        k = (r["league"], r["homeTeamId"], r["arenaId"])
+        r["prevCapacity"] = prev.get(k) if r["tier"] in est else None
+        if r["tier"] in est:
+            prev[k] = r["capacity"]
+        reasons = []
+        if r["overGames"]:
+            reasons.append("over capacity")
+        if r["twoValues"]:
+            reasons.append("two sellout values")
+        if r["prevCapacity"] is not None and abs(r["capacity"] - r["prevCapacity"]) / r["prevCapacity"] > SEAT_CHANGE:
+            reasons.append("capacity change")
+        r["review"] = "; ".join(reasons)
+    schema = {
+        "league": pl.Utf8, "season": pl.Int64, "homeTeamId": pl.Int64, "arenaId": pl.Int64, "arenaName": pl.Utf8,
+        "games": pl.Int64, "maxAttendance": pl.Int64, "p90": pl.Int64, "repeatValue": pl.Int64,
+        "repeatCount": pl.Int64, "secondRepeat": pl.Int64, "flagGames": pl.Int64, "flagMedian": pl.Float64,
+        "tier": pl.Utf8, "capacity": pl.Float64, "overGames": pl.Int64, "prevCapacity": pl.Float64,
+        "review": pl.Utf8,
+    }
+    return (
+        pl.DataFrame([{c: r[c] for c in CAPACITY_COLS} for r in rows], schema=schema)
+        .sort("league", "season", "homeTeamId", "arenaId")
+    )
+
+
+WIKI_FAIL = 0.05
+
+
+def capacity_wikipedia(cap: pl.DataFrame, wiki: pl.DataFrame) -> pl.DataFrame:
+    """Every non-secondary arena block whose V3 arena name is in the
+    Wikipedia table, with diff = (capacity - wikiCapacity) / wikiCapacity
+    and fail = |diff| > WIKI_FAIL. A bound block compares its maximum."""
+    w = wiki.select("league", pl.col("v3Arena").alias("arenaName"), "wikiCapacity")
+    return (
+        cap.filter(pl.col("tier") != "secondary")
+        .join(w, on=["league", "arenaName"], how="inner")
+        .select("league", "season", "homeTeamId", "arenaName", "tier", "capacity", "wikiCapacity")
+        .with_columns(((pl.col("capacity") - pl.col("wikiCapacity")) / pl.col("wikiCapacity")).alias("diff"))
+        .with_columns((pl.col("diff").abs() > WIKI_FAIL).alias("fail"))
+        .sort("league", "season", "homeTeamId", "arenaName")
+    )
 
 
 def coverage(games: pl.DataFrame) -> pl.DataFrame:

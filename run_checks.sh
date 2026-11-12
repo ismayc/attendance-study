@@ -22,9 +22,11 @@ if [ ! -d data/raw/summary ]; then
 fi
 
 # A harvest counts as running when its log changed in the last 5 minutes and
-# has no "BATCH DONE" line (the sandbox cannot list processes).
+# no "BATCH DONE" line follows the last "START" line (the sandbox cannot list
+# processes; the log keeps every batch, so an older BATCH DONE does not count).
 LOG=data/logs/harvest.log
-if [ -f "$LOG" ] && ! grep -q "BATCH DONE" "$LOG" \
+if [ -f "$LOG" ] \
+   && [ "$(grep -E '^(START|BATCH DONE)' "$LOG" | tail -1 | cut -c1-10)" != "BATCH DONE" ] \
    && [ $(( $(date +%s) - $(stat -f %m "$LOG") )) -lt 300 ]; then
   echo
   echo "=== data steps skipped: a harvest is running, so the cache is still growing ==="
@@ -43,6 +45,10 @@ $PY -I -W ignore python/02_games.py --check | tail -1
 echo
 echo "=== step 3: coverage and sellout tables reproduce ==="
 $PY -I -W ignore python/04_coverage.py --check | tail -1
+
+echo
+echo "=== step 4: capacity and Wikipedia tables reproduce ==="
+$PY -I -W ignore python/05_capacity.py --check | tail -1
 
 echo
 echo "=== reconciliation: R vs Python, every table ==="
