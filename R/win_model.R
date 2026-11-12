@@ -1,0 +1,107 @@
+# Part 1 in R: the same three tables as python/06_win_model.py, from R's
+# own game and capacity tables (data/games_r.csv, data/capacity_r.csv),
+# written to data/*_r.csv for python/03_reconcile.py.
+# Run from the repo root after R/attendance.R:  Rscript R/win_model.R
+
+ATT_ROOT <- "."
+source(file.path("R", "functions.R"))
+
+REPORT <- c("winPctToDate", "lastWinPct", "fri", "sat", "sun")
+GRID <- round(0.2 + 0.05 * (0:12), 2)
+
+games <- readr::read_csv(file.path(ROOT, "data", "games_r.csv"),
+                         col_types = readr::cols(gameId = "c", .default = readr::col_guess()))
+cap <- readr::read_csv(file.path(ROOT, "data", "capacity_r.csv"), show_col_types = FALSE)
+pairs <- distinct(games, league, season)
+pairs <- distinct(bind_rows(pairs, mutate(pairs, season = season - 1L)))
+logs <- bind_rows(lapply(seq_len(nrow(pairs)), function(i) {
+  if (file.exists(log_path(pairs$league[i], pairs$season[i]))) read_log(pairs$league[i], pairs$season[i])
+}))
+frame <- model_frame(games, cap, win_records(logs))
+
+clusters <- function(d) paste(format(d$homeTeamId, scientific = FALSE), d$season, sep = "-")
+
+term_rows <- function(league, model, names, b, cov, scale, extra) {
+  bind_rows(lapply(REPORT, function(term) {
+    j <- match(term, names)
+    k <- if (startsWith(term, "win") || startsWith(term, "last")) WIN_STEP else 1
+    est <- k * b[j]; se <- k * sqrt(cov[j, j])
+    v <- c(est, est - Z95 * se, est + Z95 * se)
+    if (scale == "percent") v <- 100 * (exp(v) - 1)
+    tibble::tibble(league = league, model = model, term = term, scale = scale,
+                   estimate = v[1], se = se, lo = v[2], hi = v[3], !!!extra)
+  }))
+}
+
+share_sample <- function(frame, lg) {
+  d <- frame |> filter(league == lg, !is.na(share))
+  keep <- d |> group_by(season) |> summarise(teams = n_distinct(homeTeamId)) |>
+    filter(teams >= SHARE_TEAMS_MIN)
+  d |> filter(season %in% keep$season)
+}
+
+fit_tobit <- function(d, lg) {
+  dropped <- d |> group_by(homeTeamId) |> summarise(all = all(censored)) |> filter(all)
+  dropped <- sort(dropped$homeTeamId)
+  m <- d |> filter(!homeTeamId %in% dropped)
+  X <- design_matrix(m)
+  y <- pmin(m$share, 1)
+  fit <- tobit_fit(y, m$censored, X, clusters(m))
+  extra <- list(n = fit$n, censored = fit$censored, clusters = length(unique(clusters(m))),
+                droppedTeams = paste(format(dropped, scientific = FALSE), collapse = " "))
+  p <- ncol(X)
+  se_s <- sqrt(fit$cov[p + 1, p + 1])
+  rows <- bind_rows(
+    term_rows(lg, "tobit_share", colnames(X), fit$b, fit$cov, "share", extra),
+    tibble::tibble(league = lg, model = "tobit_share", term = "sigma", scale = "share",
+                   estimate = fit$s, se = se_s, lo = fit$s - Z95 * se_s, hi = fit$s + Z95 * se_s,
+                   !!!extra))
+  xbar <- colMeans(X)
+  xbar["lastWinPct"] <- 0.5
+  curve <- bind_rows(lapply(GRID, function(w) {
+    x <- xbar; x["winPctToDate"] <- w
+    mu <- sum(x * fit$b); s <- fit$s
+    q <- (mu - 1) / s; d_ <- (1 - mu) / s
+    ps <- pnorm(q)
+    es <- mu * pnorm(d_) - s * dnorm(d_) + (1 - pnorm(d_))
+    gp <- c(dnorm(q) * x / s, -dnorm(q) * (mu - 1) / s^2)
+    ge <- c(pnorm(d_) * x, -dnorm(d_))
+    sp <- sqrt(sum(gp * (fit$cov %*% gp))); se_ <- sqrt(sum(ge * (fit$cov %*% ge)))
+    tibble::tibble(league = lg, winPct = w, pSellout = ps, pLo = ps - Z95 * sp, pHi = ps + Z95 * sp,
+                   expShare = es, eLo = es - Z95 * se_, eHi = es + Z95 * se_)
+  }))
+  list(rows = rows, curve = curve)
+}
+
+fit_ols <- function(d, lg) {
+  X <- design_matrix(d)
+  fit <- ols_fit(log(d$attendance), X, clusters(d))
+  extra <- list(n = fit$n, censored = NA_integer_, clusters = length(unique(clusters(d))),
+                droppedTeams = "")
+  term_rows(lg, "ols_log_attendance", colnames(X), fit$b, fit$cov, "percent", extra)
+}
+
+bins <- function(d, lg) {
+  bind_rows(lapply(seq_along(WIN_BINS), function(i) {
+    b <- d |> filter(winPctToDate >= WIN_BINS[[i]][1], winPctToDate < WIN_BINS[[i]][2])
+    n <- nrow(b); k <- sum(b$censored)
+    w <- if (n) wilson(k, n) else c(NA_real_, NA_real_)
+    tibble::tibble(league = lg, bin = WIN_BIN_LABELS[i], games = n, sellouts = k,
+                   selloutShare = if (n) k / n else NA_real_, lo = w[1], hi = w[2])
+  }))
+}
+
+model <- list(); curve <- list(); sell <- list()
+for (lg in c("nba", "wnba")) {
+  d <- share_sample(frame, lg)
+  f <- fit_tobit(d, lg)
+  model[[length(model) + 1]] <- f$rows
+  curve[[length(curve) + 1]] <- f$curve
+  sell[[length(sell) + 1]] <- bins(d, lg)
+}
+model[[length(model) + 1]] <- fit_ols(frame |> filter(league == "wnba"), "wnba")
+
+readr::write_csv(bind_rows(model), file.path(ROOT, "data", "win_model_r.csv"), na = "")
+readr::write_csv(bind_rows(curve) |> arrange(league, winPct), file.path(ROOT, "data", "win_curve_r.csv"), na = "")
+readr::write_csv(bind_rows(sell), file.path(ROOT, "data", "sellout_by_win_r.csv"), na = "")
+cat(sprintf("win model (R): %d model rows, %d games in the model table\n", nrow(bind_rows(model)), nrow(frame)))

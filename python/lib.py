@@ -34,7 +34,9 @@ import math
 import statistics
 from pathlib import Path
 
+import numpy as np
 import polars as pl
+from scipy import special
 
 ROOT = Path(__file__).resolve().parents[1]
 FAMILY = ROOT.parent
@@ -309,6 +311,191 @@ def sellout_agreement(games: pl.DataFrame) -> pl.DataFrame:
         .with_columns(((pl.col("both") + pl.col("neither")) / pl.col("games")).alias("agreement"))
         .sort("league", "season")
     )
+
+
+# The win-attendance model (part 1, decision 14 in docs/design.md).
+PRIOR_MIN = 5          # games the home team must have played before this one
+SHARE_TEAMS_MIN = 5    # teams with a capacity estimate for a league-season to enter model 1
+WIN_STEP = 0.1         # effects are reported per +10 points of win percentage
+Z95 = 1.959963984540054
+WIN_BINS = [(0.0, 0.3, "under .300"), (0.3, 0.4, ".300 to .399"), (0.4, 0.5, ".400 to .499"),
+            (0.5, 0.6, ".500 to .599"), (0.6, 0.7, ".600 to .699"), (0.7, 1.01, ".700 and up")]
+
+
+def win_records(logs: pl.DataFrame) -> pl.DataFrame:
+    """Per team-game from log rows (text columns, any number of seasons):
+    gameId, teamId, league, season, priorGames and priorWins (this team's
+    games and wins before this game, ordered by date, then game ID), and
+    seasonGames and seasonWins (the team's full season). Rows with no W or
+    L leave first: the Boston game of April 16, 2013 (canceled) and the
+    Aces forfeit at Washington of August 3, 2018 have none, so the game
+    counts for neither team and leaves the model."""
+    r = logs.filter(pl.col("WL").is_in(["W", "L"])).select(
+        pl.col("GAME_ID").alias("gameId"), pl.col("TEAM_ID").cast(pl.Int64).alias("teamId"),
+        pl.col("GAME_DATE").alias("gameDate"), (pl.col("WL") == "W").cast(pl.Int64).alias("win"),
+    ).with_columns(
+        pl.col("gameId").map_elements(league_from_game_id, return_dtype=pl.Utf8).alias("league"),
+        pl.col("gameId").map_elements(season_from_game_id, return_dtype=pl.Int64).alias("season"),
+    ).sort("league", "season", "teamId", "gameDate", "gameId")
+    by = ["league", "season", "teamId"]
+    return r.with_columns(
+        (pl.col("win").cum_count().over(by) - 1).cast(pl.Int64).alias("priorGames"),
+        (pl.col("win").cum_sum().over(by) - pl.col("win")).cast(pl.Int64).alias("priorWins"),
+        pl.len().over(by).cast(pl.Int64).alias("seasonGames"),
+        pl.col("win").sum().over(by).cast(pl.Int64).alias("seasonWins"),
+    ).select("gameId", "teamId", "league", "season", "priorGames", "priorWins", "seasonGames", "seasonWins")
+
+
+MODEL_COLS = ["gameId", "league", "season", "homeTeamId", "gameDate", "attendance", "tier", "capacity",
+              "share", "censored", "winPctToDate", "lastWinPct", "fri", "sat", "sun"]
+
+
+def model_frame(games: pl.DataFrame, cap: pl.DataFrame, records: pl.DataFrame) -> pl.DataFrame:
+    """One row per home game for the models: status ok, not neutral,
+    attendance present, not COVID, in a non-secondary arena block, with
+    PRIOR_MIN or more prior games and a previous season. share and
+    censored are missing in bound blocks."""
+    covid = pl.lit(False)
+    for lg, seasons in COVID_SEASONS.items():
+        covid = covid | ((pl.col("league") == lg) & pl.col("season").is_in(list(seasons)))
+    g = games.filter((pl.col("status") == "ok") & ~pl.col("neutral") & pl.col("attendance").is_not_null() & ~covid)
+    blocks = cap.filter(pl.col("tier") != "secondary").select("league", "season", "homeTeamId", "arenaId", "tier", "capacity")
+    rec = records.select("gameId", pl.col("teamId").alias("homeTeamId"), "priorGames", "priorWins")
+    last = (records.group_by("league", "season", "teamId").agg(pl.col("seasonWins").first(), pl.col("seasonGames").first())
+            .select("league", (pl.col("season") + 1).alias("season"), pl.col("teamId").alias("homeTeamId"),
+                    (pl.col("seasonWins") / pl.col("seasonGames")).alias("lastWinPct")))
+    est = pl.col("tier").is_in(["repeat", "flag"])
+    share = pl.col("attendance") / pl.col("capacity")
+    dow = pl.col("gameDate").str.to_date().dt.weekday()
+    return (
+        g.join(blocks, on=["league", "season", "homeTeamId", "arenaId"])
+        .join(rec, on=["gameId", "homeTeamId"])
+        .join(last, on=["league", "season", "homeTeamId"], how="left")
+        .filter((pl.col("priorGames") >= PRIOR_MIN) & pl.col("lastWinPct").is_not_null())
+        .with_columns(
+            pl.when(est).then(share).alias("share"),
+            pl.when(est).then(share >= 1).alias("censored"),
+            (pl.col("priorWins") / pl.col("priorGames")).alias("winPctToDate"),
+            (dow == 5).cast(pl.Int64).alias("fri"), (dow == 6).cast(pl.Int64).alias("sat"),
+            (dow == 7).cast(pl.Int64).alias("sun"),
+        )
+        .select(MODEL_COLS)
+        .sort("gameId")
+    )
+
+
+def design_matrix(frame: pl.DataFrame) -> tuple[np.ndarray, list[str]]:
+    """Intercept, winPctToDate, lastWinPct, fri, sat, sun, then season and
+    team dummies (the smallest of each is the base level)."""
+    cols = [np.ones(frame.height)] + [frame[c].cast(pl.Float64).to_numpy() for c in
+                                      ("winPctToDate", "lastWinPct", "fri", "sat", "sun")]
+    names = ["intercept", "winPctToDate", "lastWinPct", "fri", "sat", "sun"]
+    for var, prefix in (("season", "season_"), ("homeTeamId", "team_")):
+        v = frame[var].to_numpy()
+        for lev in sorted(set(v.tolist()))[1:]:
+            cols.append((v == lev).astype(float))
+            names.append(f"{prefix}{lev}")
+    return np.column_stack(cols), names
+
+
+def _require_finite(y: np.ndarray, X: np.ndarray) -> None:
+    """A missing or infinite value turns a fit into NaN with no error
+    (found November 11, 2026), so stop at once instead."""
+    if not (np.isfinite(y).all() and np.isfinite(X).all()):
+        raise ValueError("model input has a missing or infinite value")
+
+
+def cluster_cov(bread: np.ndarray, scores: np.ndarray, cluster: list[str]) -> np.ndarray:
+    """bread @ meat @ bread * G / (G - 1), with meat the sum over clusters of
+    the outer product of each cluster's summed score rows."""
+    labels = sorted(set(cluster))
+    idx = {c: i for i, c in enumerate(labels)}
+    sums = np.zeros((len(labels), scores.shape[1]))
+    np.add.at(sums, np.array([idx[c] for c in cluster]), scores)
+    g = len(labels)
+    return bread @ (sums.T @ sums) @ bread * g / (g - 1)
+
+
+def ols_fit(y: np.ndarray, X: np.ndarray, cluster: list[str]) -> dict:
+    """OLS coefficients b and their cluster-robust covariance."""
+    _require_finite(y, X)
+    xtx_inv = np.linalg.inv(X.T @ X)
+    b = np.linalg.solve(X.T @ X, X.T @ y)
+    e = y - X @ b
+    return {"b": b, "cov": cluster_cov(xtx_inv, X * e[:, None], cluster), "n": len(y)}
+
+
+def _tobit_parts(theta: np.ndarray, y: np.ndarray, cens: np.ndarray, X: np.ndarray, c: float):
+    """Log-likelihood, per-row scores, and Hessian of the right-censored
+    Tobit in the Olsen parameters theta = (g, t): y* = X g / t + e / t."""
+    g, t = theta[:-1], theta[-1]
+    xg = X @ g
+    ll = 0.0
+    scores = np.zeros((len(y), len(theta)))
+    hess = np.zeros((len(theta), len(theta)))
+    u = ~cens
+    z = t * y[u] - xg[u]
+    Xu = X[u]
+    ll += np.sum(np.log(t) - 0.5 * np.log(2 * np.pi) - 0.5 * z ** 2)
+    scores[u, :-1] = Xu * z[:, None]
+    scores[u, -1] = 1 / t - z * y[u]
+    hess[:-1, :-1] -= Xu.T @ Xu
+    hess[:-1, -1] += Xu.T @ y[u]
+    hess[-1, -1] -= np.sum(1 / t ** 2 + y[u] ** 2)
+    a = xg[cens] - t * c
+    lam = np.exp(log_ndtr_pdf(a) - special.log_ndtr(a))
+    w = lam * (a + lam)
+    Xc = X[cens]
+    ll += np.sum(special.log_ndtr(a))
+    scores[cens, :-1] = Xc * lam[:, None]
+    scores[cens, -1] = -lam * c
+    hess[:-1, :-1] -= (Xc * w[:, None]).T @ Xc
+    hess[:-1, -1] += c * (Xc.T @ w)
+    hess[-1, -1] -= c ** 2 * np.sum(w)
+    hess[-1, :-1] = hess[:-1, -1]
+    return ll, scores, hess
+
+
+def log_ndtr_pdf(a: np.ndarray) -> np.ndarray:
+    """log of the standard normal density."""
+    return -0.5 * np.log(2 * np.pi) - 0.5 * a ** 2
+
+
+def tobit_fit(y: np.ndarray, cens: np.ndarray, X: np.ndarray, cluster: list[str], c: float = 1.0) -> dict:
+    """Right-censored (at c) Tobit by Newton steps on the Olsen
+    parameters, from the OLS start. Returns b, s, the cluster-robust
+    covariance of (b, s) by the delta method, the log-likelihood, and the
+    number of iterations."""
+    _require_finite(y, X)
+    b0 = np.linalg.solve(X.T @ X, X.T @ y)
+    s0 = np.sqrt(np.mean((y - X @ b0) ** 2))
+    theta = np.append(b0 / s0, 1 / s0)
+    for it in range(1, 201):
+        ll, scores, hess = _tobit_parts(theta, y, cens, X, c)
+        step = -np.linalg.solve(hess, scores.sum(axis=0))
+        theta = theta + step
+        if np.max(np.abs(step)) < 1e-10 * (1 + np.max(np.abs(theta))):
+            break
+    else:
+        raise RuntimeError("tobit_fit did not converge in 200 Newton steps")
+    ll, scores, hess = _tobit_parts(theta, y, cens, X, c)
+    g, t = theta[:-1], theta[-1]
+    cov_theta = cluster_cov(np.linalg.inv(-hess), scores, cluster)
+    J = np.zeros((len(theta), len(theta)))
+    J[:-1, :-1] = np.eye(len(g)) / t
+    J[:-1, -1] = -g / t ** 2
+    J[-1, -1] = -1 / t ** 2
+    return {"b": g / t, "s": 1 / t, "cov": J @ cov_theta @ J.T, "ll": ll, "iterations": it, "n": len(y),
+            "censored": int(cens.sum())}
+
+
+def wilson(k: int, n: int) -> tuple[float, float]:
+    """Wilson score 95% interval for k successes in n trials."""
+    p = k / n
+    den = 1 + Z95 ** 2 / n
+    mid = (p + Z95 ** 2 / (2 * n)) / den
+    half = Z95 * math.sqrt(p * (1 - p) / n + Z95 ** 2 / (4 * n ** 2)) / den
+    return mid - half, mid + half
 
 
 def summary_path(game_id: str) -> Path:

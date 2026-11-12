@@ -216,6 +216,156 @@ sellout_agreement <- function(games) {
     arrange(league, season)
 }
 
+# The win-attendance model (decision 14; see python/lib.py for the full text).
+PRIOR_MIN <- 5L
+SHARE_TEAMS_MIN <- 5L
+WIN_STEP <- 0.1
+Z95 <- 1.959963984540054
+WIN_BINS <- list(c(0.0, 0.3), c(0.3, 0.4), c(0.4, 0.5), c(0.5, 0.6), c(0.6, 0.7), c(0.7, 1.01))
+WIN_BIN_LABELS <- c("under .300", ".300 to .399", ".400 to .499", ".500 to .599", ".600 to .699",
+                    ".700 and up")
+
+# Per team-game: prior games and wins before this game (by date, then game
+# ID), and the full-season record. Rows with no W or L leave first.
+win_records <- function(logs) {
+  logs |>
+    filter(WL %in% c("W", "L")) |>
+    transmute(gameId = GAME_ID, teamId = as.numeric(TEAM_ID), gameDate = GAME_DATE,
+              win = as.integer(WL == "W"), league = league_from_game_id(GAME_ID),
+              season = season_from_game_id(GAME_ID)) |>
+    arrange(league, season, teamId, gameDate, gameId) |>
+    group_by(league, season, teamId) |>
+    mutate(priorGames = row_number() - 1L, priorWins = cumsum(win) - win,
+           seasonGames = n(), seasonWins = sum(win)) |>
+    ungroup() |>
+    select(gameId, teamId, league, season, priorGames, priorWins, seasonGames, seasonWins)
+}
+
+# One row per home game for the models (see python/lib.py model_frame).
+model_frame <- function(games, cap, records) {
+  covid <- rep(FALSE, nrow(games))
+  for (lg in names(COVID_SEASONS))
+    covid <- covid | (games$league == lg & games$season %in% COVID_SEASONS[[lg]])
+  g <- games[games$status == "ok" & !games$neutral & !is.na(games$attendance) & !covid, ]
+  blocks <- cap |> filter(tier != "secondary") |>
+    select(league, season, homeTeamId, arenaId, tier, capacity)
+  rec <- records |> select(gameId, homeTeamId = teamId, priorGames, priorWins)
+  last <- records |>
+    distinct(league, season, teamId, seasonWins, seasonGames) |>
+    transmute(league, season = season + 1L, homeTeamId = teamId, lastWinPct = seasonWins / seasonGames)
+  g |>
+    inner_join(blocks, by = c("league", "season", "homeTeamId", "arenaId")) |>
+    inner_join(rec, by = c("gameId", "homeTeamId")) |>
+    left_join(last, by = c("league", "season", "homeTeamId")) |>
+    filter(priorGames >= PRIOR_MIN, !is.na(lastWinPct)) |>
+    mutate(est = tier %in% c("repeat", "flag"),
+           share = if_else(est, attendance / capacity, NA_real_),
+           censored = if_else(est, attendance / capacity >= 1, NA),
+           winPctToDate = priorWins / priorGames,
+           wday = as.POSIXlt(as.Date(gameDate))$wday,
+           fri = as.integer(wday == 5), sat = as.integer(wday == 6), sun = as.integer(wday == 0)) |>
+    select(gameId, league, season, homeTeamId, gameDate, attendance, tier, capacity, share, censored,
+           winPctToDate, lastWinPct, fri, sat, sun) |>
+    arrange(gameId)
+}
+
+# Intercept, winPctToDate, lastWinPct, fri, sat, sun, then season and team
+# dummies (the smallest of each is the base level).
+design_matrix <- function(frame) {
+  X <- cbind(intercept = 1, winPctToDate = frame$winPctToDate, lastWinPct = frame$lastWinPct,
+             fri = frame$fri, sat = frame$sat, sun = frame$sun)
+  for (v in list(c("season", "season_"), c("homeTeamId", "team_"))) {
+    x <- frame[[v[1]]]
+    for (lev in sort(unique(x))[-1]) {
+      X <- cbind(X, as.numeric(x == lev))
+      colnames(X)[ncol(X)] <- paste0(v[2], format(lev, scientific = FALSE))
+    }
+  }
+  X
+}
+
+require_finite <- function(y, X) {
+  if (!all(is.finite(y)) || !all(is.finite(X))) stop("model input has a missing or infinite value")
+}
+
+cluster_cov <- function(bread, scores, cluster) {
+  sums <- rowsum(scores, cluster, reorder = TRUE)
+  g <- nrow(sums)
+  bread %*% crossprod(sums) %*% bread * g / (g - 1)
+}
+
+ols_fit <- function(y, X, cluster) {
+  require_finite(y, X)
+  xtx <- crossprod(X)
+  b <- solve(xtx, crossprod(X, y))[, 1]
+  e <- y - X %*% b
+  list(b = b, cov = cluster_cov(solve(xtx), X * e[, 1], cluster), n = length(y))
+}
+
+tobit_parts <- function(theta, y, cens, X, c) {
+  p <- length(theta)
+  g <- theta[-p]; t <- theta[p]
+  xg <- (X %*% g)[, 1]
+  scores <- matrix(0, length(y), p)
+  hess <- matrix(0, p, p)
+  u <- !cens
+  z <- t * y[u] - xg[u]
+  Xu <- X[u, , drop = FALSE]
+  ll <- sum(log(t) - 0.5 * log(2 * pi) - 0.5 * z^2)
+  scores[u, -p] <- Xu * z
+  scores[u, p] <- 1 / t - z * y[u]
+  hess[-p, -p] <- hess[-p, -p] - crossprod(Xu)
+  hess[-p, p] <- hess[-p, p] + crossprod(Xu, y[u])[, 1]
+  hess[p, p] <- hess[p, p] - sum(1 / t^2 + y[u]^2)
+  a <- xg[cens] - t * c
+  lam <- exp(dnorm(a, log = TRUE) - pnorm(a, log.p = TRUE))
+  w <- lam * (a + lam)
+  Xc <- X[cens, , drop = FALSE]
+  ll <- ll + sum(pnorm(a, log.p = TRUE))
+  scores[cens, -p] <- Xc * lam
+  scores[cens, p] <- -lam * c
+  hess[-p, -p] <- hess[-p, -p] - crossprod(Xc * w, Xc)
+  hess[-p, p] <- hess[-p, p] + c * crossprod(Xc, w)[, 1]
+  hess[p, p] <- hess[p, p] - c^2 * sum(w)
+  hess[p, -p] <- hess[-p, p]
+  list(ll = ll, scores = scores, hess = hess)
+}
+
+# Right-censored (at c) Tobit by Newton steps on the Olsen parameters.
+tobit_fit <- function(y, cens, X, cluster, c = 1) {
+  require_finite(y, X)
+  b0 <- solve(crossprod(X), crossprod(X, y))[, 1]
+  s0 <- sqrt(mean((y - X %*% b0)^2))
+  theta <- unname(c(b0 / s0, 1 / s0))
+  done <- FALSE
+  for (it in 1:200) {
+    pt <- tobit_parts(theta, y, cens, X, c)
+    step <- -solve(pt$hess, colSums(pt$scores))
+    theta <- theta + step
+    if (max(abs(step)) < 1e-10 * (1 + max(abs(theta)))) { done <- TRUE; break }
+  }
+  if (!done) stop("tobit_fit did not converge in 200 Newton steps")
+  pt <- tobit_parts(theta, y, cens, X, c)
+  p <- length(theta)
+  g <- theta[-p]; tt <- theta[p]
+  cov_theta <- cluster_cov(solve(-pt$hess), pt$scores, cluster)
+  J <- matrix(0, p, p)
+  J[-p, -p] <- diag(p - 1) / tt
+  J[-p, p] <- -g / tt^2
+  J[p, p] <- -1 / tt^2
+  list(b = g / tt, s = 1 / tt, cov = J %*% cov_theta %*% t(J), ll = pt$ll, iterations = it,
+       n = length(y), censored = sum(cens))
+}
+
+# Wilson score 95% interval for k successes in n trials.
+wilson <- function(k, n) {
+  p <- k / n
+  den <- 1 + Z95^2 / n
+  mid <- (p + Z95^2 / (2 * n)) / den
+  half <- Z95 * sqrt(p * (1 - p) / n + Z95^2 / (4 * n^2)) / den
+  c(mid - half, mid + half)
+}
+
 summary_path <- function(game_id) {
   file.path(SUMMARY, league_from_game_id(game_id), season_from_game_id(game_id),
             paste0(game_id, ".json.gz"))

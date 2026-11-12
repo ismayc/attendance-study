@@ -13,10 +13,13 @@ from pathlib import Path
 import polars as pl
 
 ROOT = Path(__file__).resolve().parents[1]
-TOL = 1e-9
+TOL = 1e-9   # the model tables too: Newton steps in both languages agree to about 5e-12
 
 # (Python file, R file, key columns)
 PAIRS = [
+    (ROOT / "output" / "win_model.csv", ROOT / "data" / "win_model_r.csv", ["league", "model", "term"]),
+    (ROOT / "output" / "win_curve.csv", ROOT / "data" / "win_curve_r.csv", ["league", "winPct"]),
+    (ROOT / "output" / "sellout_by_win.csv", ROOT / "data" / "sellout_by_win_r.csv", ["league", "bin"]),
     (ROOT / "data" / "games.csv", ROOT / "data" / "games_r.csv", ["gameId"]),
     (ROOT / "output" / "coverage.csv", ROOT / "data" / "coverage_r.csv", ["league", "season"]),
     (ROOT / "output" / "sellout_agreement.csv", ROOT / "data" / "sellout_agreement_r.csv", ["league", "season"]),

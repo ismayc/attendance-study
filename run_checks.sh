@@ -51,6 +51,11 @@ echo "=== step 4: capacity and Wikipedia tables reproduce ==="
 $PY -I -W ignore python/05_capacity.py --check | tail -1
 
 echo
+echo "=== part 1: win-attendance model tables reproduce ==="
+$PY -I -W ignore python/06_win_model.py --check | tail -1
+
+echo
 echo "=== reconciliation: R vs Python, every table ==="
 Rscript R/attendance.R >/dev/null 2>&1
+Rscript R/win_model.R >/dev/null 2>&1
 $PY -I -W ignore python/03_reconcile.py | tail -1

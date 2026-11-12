@@ -101,18 +101,38 @@ of capacity only in blocks with a repeat or flag estimate, mostly 2022 on):
     COVID seasons (decision 7) get no estimate. Wikipedia test and
     failures: `docs/findings/capacity-rule-test.md`.
 
+Win-attendance model (part 1, plan approved November 11, 2026):
+
+14. **Two models, one row per home game** (`python/06_win_model.py`,
+    `R/win_model.R`). Chester's choices of November 11, 2026: **both win
+    measures in one model** (the home team's record before the game, and
+    last season's final record), and **a second model on log attendance
+    for the WNBA** so its seasons with only a bound still enter.
+    - Sample: not neutral, not COVID, a non-secondary arena block, 5 or
+      more prior games, and a previous season (expansion teams leave in
+      their first season). Log games with no W or L leave (the canceled
+      Boston game of April 16, 2013 and the Aces forfeit of August 3,
+      2018).
+    - Model 1, Tobit on share of capacity, censored at 1 (repeat and flag
+      blocks, league-seasons with 5 or more such teams), NBA and WNBA
+      separately. Team and season fixed effects, Friday, Saturday, and
+      Sunday dummies. A team with every game censored has no finite
+      fixed effect and leaves (named in the table). Fitted by Newton
+      steps on the Olsen parameters in both languages, checked against
+      `survival::survreg` and a general optimizer.
+    - Model 2, OLS on log attendance, WNBA, every season, same variables.
+    - Intervals: cluster-robust by team-season (G / (G - 1)), 95% normal,
+      delta method for sigma and the curve. Deterministic, so the tables
+      reconcile within 1e-9 (no bootstrap).
+    - Beside model 1, the sellout share by win-percentage bin with Wilson
+      intervals.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
 
-- How the win-attendance model treats WNBA blocks with only a bound
-  (most seasons before 2022): left out of the share-of-capacity model, and
-  whether attendance itself enters a separate model for them.
 - The first NBA season of the study (the sample reaches 1983-84; the
   filled share per season decides).
-- The censored model for part 1 (Tobit against a sellout-share report),
-  and which win percentage enters it (this season's, last season's, or
-  both).
 - The star-absence measure for part 3, which leans on the availability
   table of the injury idea, not built yet.
 
@@ -130,3 +150,6 @@ To settle in plan mode before the step that needs each one:
   3 and step 4 tables.
 - Capacity (`05_capacity.py --check`): `output/capacity.csv` and
   `output/capacity_wikipedia.csv` reproduce.
+- Win model (`06_win_model.py --check`): the three model tables reproduce;
+  a fit stops on any missing or infinite input (a missing record once
+  turned a fit into NaN with no error).
