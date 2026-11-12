@@ -69,8 +69,9 @@ Harvest (November 11, 2026, plan approved by Chester):
     Cup semifinals, Mexico City, Paris, Austin) are not caught by this
     rule; how they are handled is part of the capacity-rule plan.
 
-Capacity rule (November 11, 2026, **proposed, awaiting Chester's
-approval**; nothing builds on it until he approves):
+Capacity rule (proposed November 11, 2026; **approved by Chester the same
+day, option 2**: the rule holds for both leagues, and the WNBA uses share
+of capacity only in blocks with a repeat or flag estimate, mostly 2022 on):
 
 13. **Capacity is estimated per arena block**: one team's home games in one
     season at one `arenaId` (`lib.capacities`, `python/05_capacity.py`).
@@ -104,9 +105,9 @@ approval**; nothing builds on it until he approves):
 
 To settle in plan mode before the step that needs each one:
 
-- Whether the WNBA uses share of capacity at all: its derived values are
-  configured (curtained) capacities that change by season, and most WNBA
-  blocks get only a bound (`docs/findings/capacity-rule-test.md`).
+- How the win-attendance model treats WNBA blocks with only a bound
+  (most seasons before 2022): left out of the share-of-capacity model, and
+  whether attendance itself enters a separate model for them.
 - The first NBA season of the study (the sample reaches 1983-84; the
   filled share per season decides).
 - The censored model for part 1 (Tobit against a sellout-share report),
