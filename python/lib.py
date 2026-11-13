@@ -325,6 +325,9 @@ WIN_STEP = 0.1         # effects are reported per +10 points of win percentage
 Z95 = 1.959963984540054
 WIN_BINS = [(0.0, 0.3, "under .300"), (0.3, 0.4, ".300 to .399"), (0.4, 0.5, ".400 to .499"),
             (0.5, 0.6, ".500 to .599"), (0.6, 0.7, ".600 to .699"), (0.7, 1.01, ".700 and up")]
+# NBA eras for the stability check (decision 15): the sellout flag starts in
+# 2009-10, and the seasons before it split near their middle.
+NBA_ERAS = [(1983, 1994), (1995, 2008), (2009, 2025)]
 
 
 def win_records(logs: pl.DataFrame) -> pl.DataFrame:
@@ -501,6 +504,21 @@ def wilson(k: int, n: int) -> tuple[float, float]:
     mid = (p + Z95 ** 2 / (2 * n)) / den
     half = Z95 * math.sqrt(p * (1 - p) / n + Z95 ** 2 / (4 * n ** 2)) / den
     return mid - half, mid + half
+
+
+def era_of(season: int) -> str:
+    """The NBA_ERAS label ("1983-1994") holding this season start year."""
+    for lo, hi in NBA_ERAS:
+        if lo <= season <= hi:
+            return f"{lo}-{hi}"
+    raise ValueError(f"season {season} is outside NBA_ERAS")
+
+
+def diff_interval(est1: float, se1: float, est2: float, se2: float) -> tuple[float, float, float, float]:
+    """est2 - est1 with se sqrt(se1^2 + se2^2) and a 95% normal interval.
+    Valid for fits on disjoint, independent clusters (separate eras)."""
+    d, se = est2 - est1, math.sqrt(se1 ** 2 + se2 ** 2)
+    return d, se, d - Z95 * se, d + Z95 * se
 
 
 def summary_path(game_id: str) -> Path:

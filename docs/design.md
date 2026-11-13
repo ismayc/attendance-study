@@ -127,12 +127,26 @@ Win-attendance model (part 1, plan approved November 11, 2026):
     - Beside model 1, the sellout share by win-percentage bin with Wilson
       intervals.
 
+NBA sample start and eras (plan approved November 13, 2026):
+
+15. **The NBA sample starts at 1983-84**, the first season V3 has
+    (Chester, option 1, November 13, 2026). Why: every NBA season outside
+    COVID has attendance in 98.4% or more of its games, and the model uses
+    only blocks with a capacity estimate. The stability check: model 1 for
+    the NBA is also fitted separately in three eras, 1983-84 to 1994-95,
+    1995-96 to 2008-09, and 2009-10 to 2025-26 (`lib.NBA_ERAS`,
+    `output/win_model_era.csv`), with each later era minus the first for
+    the two win terms (se from the two eras' se, as the eras share no
+    team-season cluster). Why these cut points: 2009-10 is where the
+    sellout flag starts, so a change in the capacity measure falls on an
+    era boundary; the seasons before it split near their middle; no era
+    loses a team to full censoring (decades would lose 1 to 3 teams in 4
+    of 5 eras). The cut points were fixed before any era fit was read.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
 
-- The first NBA season of the study (the sample reaches 1983-84; the
-  filled share per season decides).
 - The star-absence measure for part 3, which leans on the availability
   table of the injury idea, not built yet.
 
@@ -155,6 +169,6 @@ To settle in plan mode before the step that needs each one:
   its own block, so it is `secondary` under decision 13. Python once
   failed to sort the missing ID (November 12, 2026); both languages test
   it now.
-- Win model (`06_win_model.py --check`): the three model tables reproduce;
+- Win model (`06_win_model.py --check`): the four model tables reproduce;
   a fit stops on any missing or infinite input (a missing record once
   turned a fit into NaN with no error).

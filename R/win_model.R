@@ -1,4 +1,4 @@
-# Part 1 in R: the same three tables as python/06_win_model.py, from R's
+# Part 1 in R: the same four tables as python/06_win_model.py, from R's
 # own game and capacity tables (data/games_r.csv, data/capacity_r.csv),
 # written to data/*_r.csv for python/03_reconcile.py.
 # Run from the repo root after R/attendance.R:  Rscript R/win_model.R
@@ -91,6 +91,31 @@ bins <- function(d, lg) {
   }))
 }
 
+ERA_TERMS <- c("winPctToDate", "lastWinPct")
+
+# Model 1 on the NBA share sample, one fit per era, then each later era
+# minus the first for ERA_TERMS.
+eras <- function(d) {
+  rows <- bind_rows(lapply(NBA_ERAS, function(e) {
+    fit_tobit(d |> filter(season >= e[1], season <= e[2]), "nba")$rows |>
+      mutate(era = paste0(e[1], "-", e[2]))
+  }))
+  first <- paste0(NBA_ERAS[[1]][1], "-", NBA_ERAS[[1]][2])
+  diffs <- bind_rows(lapply(NBA_ERAS[-1], function(e) {
+    label <- paste0(e[1], "-", e[2])
+    bind_rows(lapply(ERA_TERMS, function(term) {
+      a <- rows[rows$era == first & rows$term == term, ]
+      b <- rows[rows$era == label & rows$term == term, ]
+      v <- diff_interval(a$estimate, a$se, b$estimate, b$se)
+      tibble::tibble(league = "nba", era = paste(label, "minus", first), term = term,
+                     estimate = v[1], se = v[2], lo = v[3], hi = v[4], n = NA_integer_,
+                     censored = NA_integer_, clusters = NA_integer_, droppedTeams = "")
+    }))
+  }))
+  bind_rows(rows, diffs) |>
+    select(league, era, term, estimate, se, lo, hi, n, censored, clusters, droppedTeams)
+}
+
 model <- list(); curve <- list(); sell <- list()
 for (lg in c("nba", "wnba")) {
   d <- share_sample(frame, lg)
@@ -103,5 +128,6 @@ model[[length(model) + 1]] <- fit_ols(frame |> filter(league == "wnba"), "wnba")
 
 readr::write_csv(bind_rows(model), file.path(ROOT, "data", "win_model_r.csv"), na = "")
 readr::write_csv(bind_rows(curve) |> arrange(league, winPct), file.path(ROOT, "data", "win_curve_r.csv"), na = "")
+readr::write_csv(eras(share_sample(frame, "nba")), file.path(ROOT, "data", "win_model_era_r.csv"), na = "")
 readr::write_csv(bind_rows(sell), file.path(ROOT, "data", "sellout_by_win_r.csv"), na = "")
 cat(sprintf("win model (R): %d model rows, %d games in the model table\n", nrow(bind_rows(model)), nrow(frame)))

@@ -19,6 +19,7 @@ TOL = 1e-9   # the model tables too: Newton steps in both languages agree to abo
 PAIRS = [
     (ROOT / "output" / "win_model.csv", ROOT / "data" / "win_model_r.csv", ["league", "model", "term"]),
     (ROOT / "output" / "win_curve.csv", ROOT / "data" / "win_curve_r.csv", ["league", "winPct"]),
+    (ROOT / "output" / "win_model_era.csv", ROOT / "data" / "win_model_era_r.csv", ["league", "era", "term"]),
     (ROOT / "output" / "sellout_by_win.csv", ROOT / "data" / "sellout_by_win_r.csv", ["league", "bin"]),
     (ROOT / "data" / "games.csv", ROOT / "data" / "games_r.csv", ["gameId"]),
     (ROOT / "output" / "coverage.csv", ROOT / "data" / "coverage_r.csv", ["league", "season"]),

@@ -224,6 +224,8 @@ Z95 <- 1.959963984540054
 WIN_BINS <- list(c(0.0, 0.3), c(0.3, 0.4), c(0.4, 0.5), c(0.5, 0.6), c(0.6, 0.7), c(0.7, 1.01))
 WIN_BIN_LABELS <- c("under .300", ".300 to .399", ".400 to .499", ".500 to .599", ".600 to .699",
                     ".700 and up")
+# NBA eras for the stability check (decision 15).
+NBA_ERAS <- list(c(1983L, 1994L), c(1995L, 2008L), c(2009L, 2025L))
 
 # Per team-game: prior games and wins before this game (by date, then game
 # ID), and the full-season record. Rows with no W or L leave first.
@@ -364,6 +366,21 @@ wilson <- function(k, n) {
   mid <- (p + Z95^2 / (2 * n)) / den
   half <- Z95 * sqrt(p * (1 - p) / n + Z95^2 / (4 * n^2)) / den
   c(mid - half, mid + half)
+}
+
+# The NBA_ERAS label ("1983-1994") holding each season start year.
+era_of <- function(season) {
+  vapply(season, function(s) {
+    for (e in NBA_ERAS) if (s >= e[1] && s <= e[2]) return(paste0(e[1], "-", e[2]))
+    stop(sprintf("season %s is outside NBA_ERAS", s))
+  }, character(1))
+}
+
+# est2 - est1 with se sqrt(se1^2 + se2^2) and a 95% normal interval
+# (fits on disjoint, independent clusters).
+diff_interval <- function(est1, se1, est2, se2) {
+  d <- est2 - est1; se <- sqrt(se1^2 + se2^2)
+  c(d, se, d - Z95 * se, d + Z95 * se)
 }
 
 summary_path <- function(game_id) {

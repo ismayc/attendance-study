@@ -108,3 +108,19 @@ def test_win_records(lib):
         ("0022400003", 2, 0, 0, 1, 0),
     ]
     assert set(r["season"].to_list()) == {2024}
+
+
+def test_era_of_boundaries(lib):
+    assert [lib.era_of(s) for s in (1983, 1994, 1995, 2008, 2009, 2025)] == [
+        "1983-1994", "1983-1994", "1995-2008", "1995-2008", "2009-2025", "2009-2025"]
+    with pytest.raises(ValueError):
+        lib.era_of(1982)
+    with pytest.raises(ValueError):
+        lib.era_of(2026)
+
+
+def test_diff_interval(lib):
+    d, se, lo, hi = lib.diff_interval(0.02, 0.003, 0.05, 0.004)
+    assert d == pytest.approx(0.03)
+    assert se == pytest.approx(0.005)
+    assert (lo, hi) == pytest.approx((0.03 - lib.Z95 * 0.005, 0.03 + lib.Z95 * 0.005))

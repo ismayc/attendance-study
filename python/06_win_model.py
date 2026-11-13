@@ -14,6 +14,9 @@ lib.model_frame) and writes three committed tables:
   output/sellout_by_win.csv the sellout share by win-percentage bin, with
                             Wilson 95% intervals (the report CLAUDE.md
                             requires beside a censored model)
+  output/win_model_era.csv  model 1 for the NBA fitted separately in each
+                            of lib.NBA_ERAS (decision 15), plus each later
+                            era minus the first for the two win terms
 
 Model 1 ("tobit_share"): share of capacity, censored at 1, team and season
 fixed effects, NBA and WNBA separately, league-seasons with
@@ -135,6 +138,31 @@ def bins(d: pl.DataFrame, league: str) -> list[dict]:
     return rows
 
 
+ERA_TERMS = ["winPctToDate", "lastWinPct"]
+ERA_COLS = ["league", "era", "term", "estimate", "se", "lo", "hi", "n", "censored", "clusters", "droppedTeams"]
+
+
+def eras(d: pl.DataFrame) -> list[dict]:
+    """Model 1 on the NBA share sample, one fit per era, then each later era
+    minus the first for ERA_TERMS (lib.diff_interval: the eras share no
+    team-season cluster)."""
+    rows = []
+    for lo, hi in lib.NBA_ERAS:
+        r, _ = fit_tobit(d.filter(pl.col("season").is_between(lo, hi)), "nba")
+        rows += [{**{c: x[c] for c in ERA_COLS if c != "era"}, "era": f"{lo}-{hi}"} for x in r]
+    get = {(r["era"], r["term"]): r for r in rows}
+    first = f"{lib.NBA_ERAS[0][0]}-{lib.NBA_ERAS[0][1]}"
+    for lo, hi in lib.NBA_ERAS[1:]:
+        label = f"{lo}-{hi}"
+        for term in ERA_TERMS:
+            a, b = get[(first, term)], get[(label, term)]
+            est, se, l, h = lib.diff_interval(a["estimate"], a["se"], b["estimate"], b["se"])
+            rows.append({"league": "nba", "era": f"{label} minus {first}", "term": term, "estimate": est,
+                         "se": se, "lo": l, "hi": h, "n": None, "censored": None, "clusters": None,
+                         "droppedTeams": ""})
+    return rows
+
+
 def tables() -> tuple[pl.DataFrame, dict[str, pl.DataFrame]]:
     frame = load()
     model, curve, sell = [], [], []
@@ -151,6 +179,10 @@ def tables() -> tuple[pl.DataFrame, dict[str, pl.DataFrame]]:
     out = {
         "win_model": pl.DataFrame(model, schema=ms),
         "win_curve": pl.DataFrame(curve).sort("league", "winPct"),
+        "win_model_era": pl.DataFrame(eras(share_sample(frame, "nba")), schema={
+            "league": pl.Utf8, "era": pl.Utf8, "term": pl.Utf8, "estimate": pl.Float64, "se": pl.Float64,
+            "lo": pl.Float64, "hi": pl.Float64, "n": pl.Int64, "censored": pl.Int64, "clusters": pl.Int64,
+            "droppedTeams": pl.Utf8}).select(ERA_COLS),
         "sellout_by_win": pl.DataFrame(sell, schema={"league": pl.Utf8, "bin": pl.Utf8, "games": pl.Int64,
                                                      "sellouts": pl.Int64, "selloutShare": pl.Float64,
                                                      "lo": pl.Float64, "hi": pl.Float64}),

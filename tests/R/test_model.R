@@ -70,3 +70,14 @@ test_that("win_records counts prior games and drops games with no result", {
   expect_equal(r$seasonGames, c(3L, 3L, 3L, 1L))
   expect_equal(r$seasonWins, c(2L, 2L, 2L, 0L))
 })
+
+test_that("era_of maps the boundaries and refuses seasons outside", {
+  expect_equal(era_of(c(1983, 1994, 1995, 2008, 2009, 2025)),
+               c("1983-1994", "1983-1994", "1995-2008", "1995-2008", "2009-2025", "2009-2025"))
+  expect_error(era_of(1982)); expect_error(era_of(2026))
+})
+
+test_that("diff_interval gives the difference and its interval", {
+  v <- diff_interval(0.02, 0.003, 0.05, 0.004)
+  expect_equal(v, c(0.03, 0.005, 0.03 - Z95 * 0.005, 0.03 + Z95 * 0.005), tolerance = 1e-12)
+})
