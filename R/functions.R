@@ -386,7 +386,7 @@ diff_interval <- function(est1, se1, est2, se2) {
 }
 
 # The road draw (part 2, decision 16; see python/lib.py road_frame).
-ROAD_COLS <- c("gameId", "league", "season", "homeTeamId", "roadTeamId", "gameDate", "attendance", "tier",
+ROAD_COLS <- c("gameId", "league", "season", "homeTeamId", "roadTeamId", "gameDate", "arenaId", "attendance", "tier",
                "capacity", "share", "censored", "secondArena", "winPctToDate", "roadPriorGames",
                "roadWinPctToDate", "roadLastWinPct", "fri", "sat", "sun")
 PROFILE_CRIT <- Z95^2
@@ -418,6 +418,23 @@ road_frame <- function(games, cap, records) {
            fri = as.integer(wday == 5), sat = as.integer(wday == 6), sun = as.integer(wday == 0)) |>
     select(all_of(ROAD_COLS)) |>
     arrange(gameId)
+}
+
+# demandMove and otherVenue (see python/lib.py venue_moves).
+venue_moves <- function(frame, cap, venues) {
+  main <- cap |> filter(tier != "secondary") |> arrange(desc(games), arenaId) |>
+    distinct(league, season, homeTeamId, .keep_all = TRUE) |>
+    transmute(league, season, homeTeamId, mainEst = if_else(tier %in% c("repeat", "flag"), capacity, NA_real_))
+  nba <- cap |> filter(league == "nba", tier %in% c("repeat", "flag")) |> group_by(arenaId) |>
+    summarise(nbaCap = median(capacity), .groups = "drop")
+  vc <- venues |> transmute(arenaId, wikiCap = as.numeric(capacity)) |>
+    full_join(nba, by = "arenaId") |> transmute(arenaId, venueCap = coalesce(nbaCap, wikiCap))
+  frame |>
+    left_join(main, by = c("league", "season", "homeTeamId")) |>
+    left_join(vc, by = "arenaId") |>
+    mutate(demandMove = as.integer(coalesce(secondArena == 1 & !is.na(mainEst) & venueCap > mainEst, FALSE)),
+           otherVenue = as.integer(secondArena == 1 & demandMove == 0L)) |>
+    select(-mainEst, -venueCap)
 }
 
 # Intercept, the covars, then one dummy per level of each factor column

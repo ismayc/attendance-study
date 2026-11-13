@@ -99,3 +99,21 @@ def test_dummy_design_base_is_smallest(lib):
     X, names = lib.dummy_design(f, ["x"], ["g"])
     assert names == ["intercept", "x", "g_20", "g_30"]
     assert X[:, 2].tolist() == [0, 0, 1] and X[:, 3].tolist() == [1, 0, 0]
+
+
+def test_venue_moves_rule(lib):
+    cap = pl.DataFrame({
+        "league": ["wnba", "wnba", "wnba", "wnba", "nba"], "season": [2024] * 5,
+        "homeTeamId": [1, 1, 1, 2, 9], "arenaId": [10, 20, 30, 40, 20], "games": [18, 1, 1, 18, 41],
+        "tier": ["repeat", "secondary", "secondary", "bound", "repeat"],
+        "capacity": [10000.0, None, None, 5000.0, 18000.0]})
+    venues = pl.DataFrame({"arenaId": [20, 30], "capacity": [5000, 8000]})
+    frame = pl.DataFrame({"league": ["wnba"] * 5, "season": [2024] * 5, "homeTeamId": [1, 1, 1, 2, 1],
+                          "arenaId": [10, 20, 30, 20, 50], "secondArena": [0, 1, 1, 1, 1]})
+    r = lib.venue_moves(frame, cap, venues)
+    # 20: the NBA estimate (18,000) wins over the table (5,000), above the
+    # sellout home team's 10,000; 30: smaller; 20 for team 2: its main
+    # block is a bound; 50: no capacity anywhere.
+    assert r["demandMove"].to_list() == [0, 1, 0, 0, 0]
+    assert r["otherVenue"].to_list() == [0, 0, 1, 1, 1]
+    assert r.columns == frame.columns + ["demandMove", "otherVenue"]

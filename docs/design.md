@@ -161,10 +161,23 @@ Road draw (part 2, plan approved November 13, 2026):
     - WNBA: OLS on log attendance, every season with attendance. A share
       model is not possible (a median of 3 road games per team-season
       have a capacity estimate). **Chester's choice (November 13, 2026):
-      games moved to a second arena enter**, with a `secondArena` dummy.
-      Found after the build: the dummy takes most of the move from the
-      road team (the Fever: +43% in 2024 with it, +89% without it), so
-      this choice is open again (finding `road-draw.md`).
+      games moved to a second arena enter**. The first build gave them all
+      a `secondArena` dummy, which took most of the move from the road
+      team (the Fever: +43% in 2024 with it, +89% without it). **Revised
+      the same day (Chester, option 1, and two answers):** a game at a
+      second venue is a demand move when the home team's main block that
+      season has a repeat or flag estimate (it sells out its usual arena)
+      and the venue's capacity is larger than that estimate
+      (`lib.venue_moves`). A demand move enters with no dummy, so its
+      crowd counts as draw; every other second-venue game (renovation,
+      small gym, a home team that does not sell out) stays with an
+      `otherVenue` dummy, and no game is dropped. Venue capacity: the
+      median NBA repeat or flag estimate for the `arenaId` when there is
+      one, else `reference/venue_capacity.csv` (17 venues from Wikipedia,
+      Chester's choice: an exception to "Wikipedia is a check only", for
+      this test only). 50 of 81 second-venue games are demand moves. Why
+      the sellout condition: size alone calls the Fever's 2022
+      displacement to Hinkle Fieldhouse (crowds near 1,600) a demand move.
     - Road record: one pooled fit per league with home team-season and
       road franchise dummies and the road team's record this season and
       last season (road teams with 5 or more prior games and a previous

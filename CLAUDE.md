@@ -62,7 +62,9 @@ anything that will go public.
 - **Sources of truth:** Basketball-Reference NBA box scores for spot checks
   of single games (19,156 on October 22, 2024 matches the API), and
   Wikipedia for the current capacity of current arenas. Checks only, never
-  sources.
+  sources, with one exception (Chester, November 13, 2026): the capacities
+  of 17 WNBA second venues in `reference/venue_capacity.csv`, used only to
+  tell a demand move from a displacement (decision 16).
 - **Suspicious results:** an attendance above the capacity estimate by more
   than 5%, a capacity estimate that changes with no arena move or known
   renovation, or a team-season with under 80% of its home games filled in,

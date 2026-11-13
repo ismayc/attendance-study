@@ -19,7 +19,8 @@ pairs <- distinct(bind_rows(pairs, mutate(pairs, season = season - 1L)))
 logs <- bind_rows(lapply(seq_len(nrow(pairs)), function(i) {
   if (file.exists(log_path(pairs$league[i], pairs$season[i]))) read_log(pairs$league[i], pairs$season[i])
 }))
-frame <- road_frame(games, cap, win_records(logs))
+venues <- readr::read_csv(file.path(ROOT, "reference", "venue_capacity.csv"), show_col_types = FALSE)
+frame <- venue_moves(road_frame(games, cap, win_records(logs)), cap, venues)
 abbr <- logs |>
   transmute(league = league_from_game_id(GAME_ID), season = season_from_game_id(GAME_ID),
             roadTeamId = as.numeric(TEAM_ID), team = TEAM_ABBREVIATION) |>
@@ -68,7 +69,7 @@ nba_season <- function(frame, s) {
 
 wnba_season <- function(frame, s) {
   d <- frame |> filter(league == "wnba", season == s)
-  covars <- c(COVARS, if (sum(d$secondArena) > 0) "secondArena")
+  covars <- c(COVARS, if (sum(d$otherVenue) > 0) "otherVenue")
   X <- dummy_design(d, covars, c("homeTeamId", "roadTeamId"))
   fit <- ols_fit(log(d$attendance), X, clusters(d))
   rj <- which(startsWith(colnames(X), "roadTeamId_"))
@@ -115,7 +116,7 @@ rec <- record_rows("nba", "tobit_share", "share", X, fit$b, fit$cov,
                    list(n = fit$n, censored = fit$censored, clusters = length(unique(clusters(m))),
                         droppedTeams = sprintf("%d home team-seasons with every game censored", length(allc))))
 w <- record_sample(frame, "wnba")
-X <- dummy_design(w, c("winPctToDate", RECORD_TERMS, "fri", "sat", "sun", "secondArena"),
+X <- dummy_design(w, c("winPctToDate", RECORD_TERMS, "fri", "sat", "sun", "otherVenue"),
                   c("homeTeamSeason", "roadTeamId"))
 fit <- ols_fit(log(w$attendance), X, clusters(w))
 rec <- bind_rows(rec, record_rows("wnba", "ols_log_attendance", "percent", X, fit$b, fit$cov,

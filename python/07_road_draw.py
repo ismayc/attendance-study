@@ -17,8 +17,10 @@ Friday, Saturday, and Sunday, road team dummies. A home team with every
 game censored leaves. A road team with every remaining game censored has
 no finite effect: its row is the 95% profile-likelihood lower bound
 (bound = true, hi missing), lib.profile_lower.
-WNBA: OLS on log attendance, one fit per season, every arena block (a
-game moved to a second arena enters, with secondArena), same variables.
+WNBA: OLS on log attendance, one fit per season, every arena block, same
+variables. A game at a second venue enters: a demand move (lib.venue_moves:
+the home team sells out its usual arena and the venue is larger) with no
+dummy, so its crowd counts as draw; any other with an otherVenue dummy.
 
 Units: NBA estimates in share of capacity, WNBA in percent of attendance
 (100 * (exp(effect) - 1)); se on the model's linear scale. Clusters: home
@@ -41,6 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lib  # noqa: E402
 
 COVARS = ["winPctToDate", "fri", "sat", "sun"]
+VENUES = lib.ROOT / "reference" / "venue_capacity.csv"
 DRAW_SCHEMA = {"league": pl.Utf8, "season": pl.Int64, "roadTeamId": pl.Int64, "team": pl.Utf8,
                "scale": pl.Utf8, "games": pl.Int64, "censored": pl.Int64, "estimate": pl.Float64,
                "se": pl.Float64, "lo": pl.Float64, "hi": pl.Float64, "bound": pl.Boolean,
@@ -58,7 +61,8 @@ def load() -> tuple[pl.DataFrame, dict]:
     abbr = {}
     for gid, tid, a in logs.select("GAME_ID", "TEAM_ID", "TEAM_ABBREVIATION").iter_rows():
         abbr[(lib.league_from_game_id(gid), lib.season_from_game_id(gid), int(tid))] = a
-    return lib.road_frame(games, cap, lib.win_records(logs)), abbr
+    venues = pl.read_csv(VENUES)
+    return lib.venue_moves(lib.road_frame(games, cap, lib.win_records(logs)), cap, venues), abbr
 
 
 def clusters(d: pl.DataFrame) -> list[str]:
@@ -118,7 +122,7 @@ def nba_season(frame: pl.DataFrame, season: int, abbr: dict) -> list[dict]:
 
 def wnba_season(frame: pl.DataFrame, season: int, abbr: dict) -> list[dict]:
     d = frame.filter((pl.col("league") == "wnba") & (pl.col("season") == season))
-    covars = COVARS + (["secondArena"] if d["secondArena"].sum() > 0 else [])
+    covars = COVARS + (["otherVenue"] if d["otherVenue"].sum() > 0 else [])
     X, names = lib.dummy_design(d, covars, ["homeTeamId", "roadTeamId"])
     fit = lib.ols_fit(np.log(d["attendance"].to_numpy().astype(float)), X, clusters(d))
     rj = road_columns(names)
@@ -175,7 +179,7 @@ def road_record(frame: pl.DataFrame) -> pl.DataFrame:
              "droppedTeams": f"{allc.len()} home team-seasons with every game censored"}
     rows += record_rows("nba", "tobit_share", "share", names, fit["b"], fit["cov"], extra)
     w = record_sample(frame, "wnba")
-    X, names = lib.dummy_design(w, ["winPctToDate", *RECORD_TERMS, "fri", "sat", "sun", "secondArena"],
+    X, names = lib.dummy_design(w, ["winPctToDate", *RECORD_TERMS, "fri", "sat", "sun", "otherVenue"],
                                 ["homeTeamSeason", "roadTeamId"])
     fit = lib.ols_fit(np.log(w["attendance"].to_numpy().astype(float)), X, clusters(w))
     extra = {"n": fit["n"], "censored": None, "clusters": len(set(clusters(w))), "droppedTeams": ""}

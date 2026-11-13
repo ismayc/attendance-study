@@ -64,3 +64,17 @@ test_that("dummy_design takes the smallest level as base", {
   expect_equal(colnames(X), c("intercept", "x", "g_20", "g_30"))
   expect_equal(unname(X[, 3]), c(0, 0, 1)); expect_equal(unname(X[, 4]), c(1, 0, 0))
 })
+
+test_that("venue_moves rule", {
+  cap <- tibble::tibble(league = c("wnba", "wnba", "wnba", "wnba", "nba"), season = 2024L,
+                        homeTeamId = c(1, 1, 1, 2, 9), arenaId = c(10, 20, 30, 40, 20), games = c(18, 1, 1, 18, 41),
+                        tier = c("repeat", "secondary", "secondary", "bound", "repeat"),
+                        capacity = c(10000, NA, NA, 5000, 18000))
+  venues <- tibble::tibble(arenaId = c(20, 30), capacity = c(5000, 8000))
+  frame <- tibble::tibble(league = "wnba", season = 2024L, homeTeamId = c(1, 1, 1, 2, 1),
+                          arenaId = c(10, 20, 30, 20, 50), secondArena = c(0L, 1L, 1L, 1L, 1L))
+  r <- venue_moves(frame, cap, venues)
+  expect_equal(r$demandMove, c(0L, 1L, 0L, 0L, 0L))
+  expect_equal(r$otherVenue, c(0L, 0L, 1L, 1L, 1L))
+  expect_equal(names(r), c(names(frame), "demandMove", "otherVenue"))
+})

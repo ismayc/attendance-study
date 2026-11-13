@@ -563,7 +563,7 @@ def parse_summary(response: dict) -> dict:
 
 
 # The road draw (part 2, decision 16 in docs/design.md).
-ROAD_COLS = ["gameId", "league", "season", "homeTeamId", "roadTeamId", "gameDate", "attendance", "tier",
+ROAD_COLS = ["gameId", "league", "season", "homeTeamId", "roadTeamId", "gameDate", "arenaId", "attendance", "tier",
              "capacity", "share", "censored", "secondArena", "winPctToDate", "roadPriorGames",
              "roadWinPctToDate", "roadLastWinPct", "fri", "sat", "sun"]
 PROFILE_CRIT = Z95 ** 2   # chi-square(1) 95% point for the profile-likelihood bound
@@ -610,6 +610,32 @@ def road_frame(games: pl.DataFrame, cap: pl.DataFrame, records: pl.DataFrame) ->
         .select(ROAD_COLS)
         .sort("gameId")
     )
+
+
+def venue_moves(frame: pl.DataFrame, cap: pl.DataFrame, venues: pl.DataFrame) -> pl.DataFrame:
+    """Adds demandMove and otherVenue (0/1) to a road frame (decision 16,
+    revised November 13, 2026). A game at a second venue (secondArena 1)
+    is a demand move when the home team's main block that season (its
+    largest non-secondary block, ties to the smaller arenaId) has a repeat
+    or flag estimate and the venue's capacity is larger than it. Venue
+    capacity: the median NBA repeat or flag estimate for the arenaId when
+    there is one, else the venues table (arenaId, capacity; from
+    Wikipedia). Every other second-venue game is otherVenue."""
+    main = (cap.filter(pl.col("tier") != "secondary").sort(["games", "arenaId"], descending=[True, False])
+            .group_by("league", "season", "homeTeamId", maintain_order=True).first()
+            .select("league", "season", "homeTeamId",
+                    pl.when(pl.col("tier").is_in(["repeat", "flag"])).then(pl.col("capacity")).alias("mainEst")))
+    nba = (cap.filter((pl.col("league") == "nba") & pl.col("tier").is_in(["repeat", "flag"]))
+           .group_by("arenaId").agg(pl.col("capacity").median().alias("nbaCap")))
+    vc = (venues.select("arenaId", pl.col("capacity").cast(pl.Float64).alias("wikiCap"))
+          .join(nba, on="arenaId", how="full", coalesce=True)
+          .select("arenaId", pl.coalesce("nbaCap", "wikiCap").alias("venueCap")))
+    demand = (pl.col("secondArena") == 1) & pl.col("mainEst").is_not_null() & (pl.col("venueCap") > pl.col("mainEst"))
+    return (frame.join(main, on=["league", "season", "homeTeamId"], how="left")
+            .join(vc, on="arenaId", how="left")
+            .with_columns(demand.fill_null(False).cast(pl.Int64).alias("demandMove"))
+            .with_columns(((pl.col("secondArena") == 1) & (pl.col("demandMove") == 0)).cast(pl.Int64).alias("otherVenue"))
+            .drop("mainEst", "venueCap"))
 
 
 def dummy_design(frame: pl.DataFrame, covars: list[str], factors: list[str]) -> tuple[np.ndarray, list[str]]:
