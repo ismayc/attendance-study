@@ -143,6 +143,36 @@ NBA sample start and eras (plan approved November 13, 2026):
     loses a team to full censoring (decades would lose 1 to 3 teams in 4
     of 5 eras). The cut points were fixed before any era fit was read.
 
+Road draw (part 2, plan approved November 13, 2026):
+
+16. **The road draw is a road team effect per season**
+    (`python/07_road_draw.py`, `R/road_draw.R`, `lib.road_frame`), the
+    road team's effect minus the mean road effect of that season, with
+    home team dummies (so home team-season effects), the home record
+    before the game, and the day dummies. Clusters: home team-season.
+    - NBA: Tobit on share of capacity, censored at 1, in the seasons of
+      model 1. Home teams with every game censored leave. A road team
+      with every remaining road game censored has no finite effect;
+      **Chester's choice (November 13, 2026): report its 95%
+      profile-likelihood lower bound** (`lib.profile_lower`: the other
+      terms re-fitted with its effect as an offset, bisection to 1e-11 on
+      2 (llSup - ll(d)) = 3.8415), marked `bound` with no upper limit.
+      11 NBA road team-seasons get a bound.
+    - WNBA: OLS on log attendance, every season with attendance. A share
+      model is not possible (a median of 3 road games per team-season
+      have a capacity estimate). **Chester's choice (November 13, 2026):
+      games moved to a second arena enter**, with a `secondArena` dummy.
+      Found after the build: the dummy takes most of the move from the
+      road team (the Fever: +43% in 2024 with it, +89% without it), so
+      this choice is open again (finding `road-draw.md`).
+    - Road record: one pooled fit per league with home team-season and
+      road franchise dummies and the road team's record this season and
+      last season (road teams with 5 or more prior games and a previous
+      season).
+    - The road draw sample needs no previous season for the home team
+      (the part 1 model frame does), so it is a little larger than the
+      part 1 sample.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
@@ -172,3 +202,7 @@ To settle in plan mode before the step that needs each one:
 - Win model (`06_win_model.py --check`): the four model tables reproduce;
   a fit stops on any missing or infinite input (a missing record once
   turned a fit into NaN with no error).
+- Road draw (`07_road_draw.py --check`): the two tables reproduce; the
+  NBA draws of a season sum to zero over the finite rows; the profile
+  bound and the sum-to-zero contrast are tested on hand fixtures in both
+  languages.

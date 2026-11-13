@@ -311,6 +311,7 @@ tobit_parts <- function(theta, y, cens, X, c) {
   scores <- matrix(0, length(y), p)
   hess <- matrix(0, p, p)
   u <- !cens
+  cc <- rep_len(c, length(y))[cens]
   z <- t * y[u] - xg[u]
   Xu <- X[u, , drop = FALSE]
   ll <- sum(log(t) - 0.5 * log(2 * pi) - 0.5 * z^2)
@@ -319,21 +320,22 @@ tobit_parts <- function(theta, y, cens, X, c) {
   hess[-p, -p] <- hess[-p, -p] - crossprod(Xu)
   hess[-p, p] <- hess[-p, p] + crossprod(Xu, y[u])[, 1]
   hess[p, p] <- hess[p, p] - sum(1 / t^2 + y[u]^2)
-  a <- xg[cens] - t * c
+  a <- xg[cens] - t * cc
   lam <- exp(dnorm(a, log = TRUE) - pnorm(a, log.p = TRUE))
   w <- lam * (a + lam)
   Xc <- X[cens, , drop = FALSE]
   ll <- ll + sum(pnorm(a, log.p = TRUE))
   scores[cens, -p] <- Xc * lam
-  scores[cens, p] <- -lam * c
+  scores[cens, p] <- -lam * cc
   hess[-p, -p] <- hess[-p, -p] - crossprod(Xc * w, Xc)
-  hess[-p, p] <- hess[-p, p] + c * crossprod(Xc, w)[, 1]
-  hess[p, p] <- hess[p, p] - c^2 * sum(w)
+  hess[-p, p] <- hess[-p, p] + crossprod(Xc, cc * w)[, 1]
+  hess[p, p] <- hess[p, p] - sum(cc^2 * w)
   hess[p, -p] <- hess[-p, p]
   list(ll = ll, scores = scores, hess = hess)
 }
 
-# Right-censored (at c) Tobit by Newton steps on the Olsen parameters.
+# Right-censored (at c, one value or one per row) Tobit by Newton steps on
+# the Olsen parameters.
 tobit_fit <- function(y, cens, X, cluster, c = 1) {
   require_finite(y, X)
   b0 <- solve(crossprod(X), crossprod(X, y))[, 1]
@@ -381,6 +383,88 @@ era_of <- function(season) {
 diff_interval <- function(est1, se1, est2, se2) {
   d <- est2 - est1; se <- sqrt(se1^2 + se2^2)
   c(d, se, d - Z95 * se, d + Z95 * se)
+}
+
+# The road draw (part 2, decision 16; see python/lib.py road_frame).
+ROAD_COLS <- c("gameId", "league", "season", "homeTeamId", "roadTeamId", "gameDate", "attendance", "tier",
+               "capacity", "share", "censored", "secondArena", "winPctToDate", "roadPriorGames",
+               "roadWinPctToDate", "roadLastWinPct", "fri", "sat", "sun")
+PROFILE_CRIT <- Z95^2
+
+road_frame <- function(games, cap, records) {
+  covid <- rep(FALSE, nrow(games))
+  for (lg in names(COVID_SEASONS))
+    covid <- covid | (games$league == lg & games$season %in% COVID_SEASONS[[lg]])
+  g <- games[games$status == "ok" & !games$neutral & !is.na(games$attendance) & !covid, ]
+  blocks <- cap |> select(league, season, homeTeamId, arenaId, tier, capacity)
+  home <- records |> select(gameId, homeTeamId = teamId, priorGames, priorWins)
+  road <- records |> select(gameId, roadTeamId = teamId, roadPriorGames = priorGames, roadPriorWins = priorWins)
+  last <- records |>
+    distinct(league, season, teamId, seasonWins, seasonGames) |>
+    transmute(league, season = season + 1L, roadTeamId = teamId, roadLastWinPct = seasonWins / seasonGames)
+  g |>
+    left_join(blocks, by = c("league", "season", "homeTeamId", "arenaId")) |>
+    inner_join(home, by = c("gameId", "homeTeamId")) |>
+    inner_join(road, by = c("gameId", "roadTeamId")) |>
+    left_join(last, by = c("league", "season", "roadTeamId")) |>
+    filter(priorGames >= PRIOR_MIN) |>
+    mutate(est = tier %in% c("repeat", "flag"),
+           share = if_else(est, attendance / capacity, NA_real_),
+           censored = if_else(est, attendance / capacity >= 1, NA),
+           secondArena = as.integer(tier %in% "secondary"),
+           winPctToDate = priorWins / priorGames,
+           roadWinPctToDate = if_else(roadPriorGames > 0, roadPriorWins / roadPriorGames, NA_real_),
+           wday = as.POSIXlt(as.Date(gameDate))$wday,
+           fri = as.integer(wday == 5), sat = as.integer(wday == 6), sun = as.integer(wday == 0)) |>
+    select(all_of(ROAD_COLS)) |>
+    arrange(gameId)
+}
+
+# Intercept, the covars, then one dummy per level of each factor column
+# after its smallest (the base level), named factor_level.
+dummy_design <- function(frame, covars, factors) {
+  X <- cbind(intercept = rep(1, nrow(frame)))
+  for (v in covars) { X <- cbind(X, as.numeric(frame[[v]])); colnames(X)[ncol(X)] <- v }
+  for (v in factors) {
+    x <- frame[[v]]
+    levs <- sort(unique(x))[-1]
+    D <- vapply(levs, function(l) as.numeric(x == l), numeric(length(x)))
+    if (length(levs)) {
+      D <- matrix(D, nrow = length(x))
+      colnames(D) <- paste0(v, "_", format(levs, scientific = FALSE, trim = TRUE))
+      X <- cbind(X, D)
+    }
+  }
+  X
+}
+
+# Effects of k levels from the k - 1 non-base coefficients b (base 0), each
+# minus the mean of all k, with delta-method se.
+centered <- function(b, cov) {
+  k <- length(b) + 1
+  A <- rbind(rep(0, k - 1), diag(k - 1)) - 1 / k
+  list(est = (A %*% b)[, 1], se = sqrt(rowSums((A %*% cov) * A)))
+}
+
+tobit_ll_offset <- function(y, cens, X, cluster, o) tobit_fit(y - o, cens, X, cluster, c = 1 - o)
+
+# The 95% profile-likelihood lower bound for the coefficient of the 0/1
+# column dk when every row with dk = 1 is censored (see python/lib.py).
+profile_lower <- function(y, cens, X, cluster, dk, ll_sup, tol = 1e-11) {
+  deficit <- function(d) {
+    fit <- tobit_ll_offset(y, cens, X, cluster, d * dk)
+    list(v = 2 * (ll_sup - fit$ll) - PROFILE_CRIT, fit = fit)
+  }
+  lo <- 0; hi <- 0; step <- 0.1
+  while (deficit(hi)$v > 0) { hi <- hi + step; step <- step * 2 }
+  step <- 0.1
+  while (deficit(lo)$v <= 0) { lo <- lo - step; step <- step * 2 }
+  while (hi - lo > tol) {
+    mid <- (lo + hi) / 2
+    if (deficit(mid)$v > 0) lo <- mid else hi <- mid
+  }
+  d <- (lo + hi) / 2
+  list(d = d, fit = deficit(d)$fit)
 }
 
 summary_path <- function(game_id) {

@@ -435,8 +435,11 @@ def ols_fit(y: np.ndarray, X: np.ndarray, cluster: list[str]) -> dict:
 
 def _tobit_parts(theta: np.ndarray, y: np.ndarray, cens: np.ndarray, X: np.ndarray, c: float):
     """Log-likelihood, per-row scores, and Hessian of the right-censored
-    Tobit in the Olsen parameters theta = (g, t): y* = X g / t + e / t."""
+    Tobit in the Olsen parameters theta = (g, t): y* = X g / t + e / t.
+    c is the censoring point, one value or one per row (a per-row c is how
+    tobit_fit takes an offset: y - o censored at c - o)."""
     g, t = theta[:-1], theta[-1]
+    cc = np.broadcast_to(np.asarray(c, dtype=float), y.shape)[cens]
     xg = X @ g
     ll = 0.0
     scores = np.zeros((len(y), len(theta)))
@@ -450,16 +453,16 @@ def _tobit_parts(theta: np.ndarray, y: np.ndarray, cens: np.ndarray, X: np.ndarr
     hess[:-1, :-1] -= Xu.T @ Xu
     hess[:-1, -1] += Xu.T @ y[u]
     hess[-1, -1] -= np.sum(1 / t ** 2 + y[u] ** 2)
-    a = xg[cens] - t * c
+    a = xg[cens] - t * cc
     lam = np.exp(log_ndtr_pdf(a) - special.log_ndtr(a))
     w = lam * (a + lam)
     Xc = X[cens]
     ll += np.sum(special.log_ndtr(a))
     scores[cens, :-1] = Xc * lam[:, None]
-    scores[cens, -1] = -lam * c
+    scores[cens, -1] = -lam * cc
     hess[:-1, :-1] -= (Xc * w[:, None]).T @ Xc
-    hess[:-1, -1] += c * (Xc.T @ w)
-    hess[-1, -1] -= c ** 2 * np.sum(w)
+    hess[:-1, -1] += Xc.T @ (cc * w)
+    hess[-1, -1] -= np.sum(cc ** 2 * w)
     hess[-1, :-1] = hess[:-1, -1]
     return ll, scores, hess
 
@@ -469,7 +472,7 @@ def log_ndtr_pdf(a: np.ndarray) -> np.ndarray:
     return -0.5 * np.log(2 * np.pi) - 0.5 * a ** 2
 
 
-def tobit_fit(y: np.ndarray, cens: np.ndarray, X: np.ndarray, cluster: list[str], c: float = 1.0) -> dict:
+def tobit_fit(y: np.ndarray, cens: np.ndarray, X: np.ndarray, cluster: list[str], c=1.0) -> dict:
     """Right-censored (at c) Tobit by Newton steps on the Olsen
     parameters, from the OLS start. Returns b, s, the cluster-robust
     covariance of (b, s) by the delta method, the log-likelihood, and the
@@ -557,3 +560,109 @@ def parse_summary(response: dict) -> dict:
         "arenaName": arena.get("arenaName") or None,
         "gameTimeUTC": s.get("gameTimeUTC"),
     }
+
+
+# The road draw (part 2, decision 16 in docs/design.md).
+ROAD_COLS = ["gameId", "league", "season", "homeTeamId", "roadTeamId", "gameDate", "attendance", "tier",
+             "capacity", "share", "censored", "secondArena", "winPctToDate", "roadPriorGames",
+             "roadWinPctToDate", "roadLastWinPct", "fri", "sat", "sun"]
+PROFILE_CRIT = Z95 ** 2   # chi-square(1) 95% point for the profile-likelihood bound
+
+
+def road_frame(games: pl.DataFrame, cap: pl.DataFrame, records: pl.DataFrame) -> pl.DataFrame:
+    """One row per home game for the road draw: status ok, not neutral,
+    attendance present, not COVID, the home team with PRIOR_MIN or more
+    prior games. Every arena block enters, a secondary one too
+    (secondArena 1, decision 16); share and censored only in repeat and
+    flag blocks. The road team's record before the game and last season
+    (missing for an expansion team) come with it; no previous season is
+    needed for the home team."""
+    covid = pl.lit(False)
+    for lg, seasons in COVID_SEASONS.items():
+        covid = covid | ((pl.col("league") == lg) & pl.col("season").is_in(list(seasons)))
+    g = games.filter((pl.col("status") == "ok") & ~pl.col("neutral") & pl.col("attendance").is_not_null() & ~covid)
+    blocks = cap.select("league", "season", "homeTeamId", "arenaId", "tier", "capacity")
+    home = records.select("gameId", pl.col("teamId").alias("homeTeamId"), "priorGames", "priorWins")
+    road = records.select("gameId", pl.col("teamId").alias("roadTeamId"), pl.col("priorGames").alias("roadPriorGames"),
+                          pl.col("priorWins").alias("roadPriorWins"))
+    last = (records.group_by("league", "season", "teamId").agg(pl.col("seasonWins").first(), pl.col("seasonGames").first())
+            .select("league", (pl.col("season") + 1).alias("season"), pl.col("teamId").alias("roadTeamId"),
+                    (pl.col("seasonWins") / pl.col("seasonGames")).alias("roadLastWinPct")))
+    est = pl.col("tier").is_in(["repeat", "flag"])
+    share = pl.col("attendance") / pl.col("capacity")
+    dow = pl.col("gameDate").str.to_date().dt.weekday()
+    return (
+        g.join(blocks, on=["league", "season", "homeTeamId", "arenaId"], how="left", nulls_equal=True)
+        .join(home, on=["gameId", "homeTeamId"])
+        .join(road, on=["gameId", "roadTeamId"])
+        .join(last, on=["league", "season", "roadTeamId"], how="left")
+        .filter(pl.col("priorGames") >= PRIOR_MIN)
+        .with_columns(
+            pl.when(est).then(share).alias("share"),
+            pl.when(est).then(share >= 1).alias("censored"),
+            (pl.col("tier") == "secondary").cast(pl.Int64).alias("secondArena"),
+            (pl.col("priorWins") / pl.col("priorGames")).alias("winPctToDate"),
+            pl.when(pl.col("roadPriorGames") > 0).then(pl.col("roadPriorWins") / pl.col("roadPriorGames"))
+            .alias("roadWinPctToDate"),
+            (dow == 5).cast(pl.Int64).alias("fri"), (dow == 6).cast(pl.Int64).alias("sat"),
+            (dow == 7).cast(pl.Int64).alias("sun"),
+        )
+        .select(ROAD_COLS)
+        .sort("gameId")
+    )
+
+
+def dummy_design(frame: pl.DataFrame, covars: list[str], factors: list[str]) -> tuple[np.ndarray, list[str]]:
+    """Intercept, the covars, then one dummy per level of each factor
+    column after its smallest (the base level), named factor_level."""
+    cols = [np.ones(frame.height)] + [frame[c].cast(pl.Float64).to_numpy() for c in covars]
+    names = ["intercept", *covars]
+    for var in factors:
+        v = frame[var].to_numpy()
+        for lev in sorted(set(v.tolist()))[1:]:
+            cols.append((v == lev).astype(float))
+            names.append(f"{var}_{lev}")
+    return np.column_stack(cols), names
+
+
+def centered(b: np.ndarray, cov: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Effects of k levels from the k - 1 non-base dummy coefficients b
+    (the base level is 0), each minus the mean of all k, with se from cov
+    (the k - 1 square block) by the delta method: A b and diag(A cov A')."""
+    k = len(b) + 1
+    A = np.vstack([np.zeros(k - 1), np.eye(k - 1)]) - 1.0 / k
+    return A @ b, np.sqrt(np.einsum("ij,jk,ik->i", A, cov, A))
+
+
+def tobit_ll_offset(y: np.ndarray, cens: np.ndarray, X: np.ndarray, cluster: list[str], o: np.ndarray) -> dict:
+    """tobit_fit with a known offset o (y* = X b + o + e): fits y - o
+    censored at 1 - o."""
+    return tobit_fit(y - o, cens, X, cluster, c=1.0 - o)
+
+
+def profile_lower(y: np.ndarray, cens: np.ndarray, X: np.ndarray, cluster: list[str], dk: np.ndarray,
+                  ll_sup: float, tol: float = 1e-11) -> tuple[float, dict]:
+    """The 95% profile-likelihood lower bound for the coefficient d of the
+    0/1 column dk when every row with dk = 1 is censored, so the MLE of d
+    is infinite and ll_sup (the fit without those rows) is the supremum.
+    Bisection on 2 (ll_sup - ll(d)) = PROFILE_CRIT, ll(d) the Tobit with
+    d dk as an offset; it falls as d rises. Returns d and the fit at d."""
+    def deficit(d):
+        fit = tobit_ll_offset(y, cens, X, cluster, d * dk)
+        return 2 * (ll_sup - fit["ll"]) - PROFILE_CRIT, fit
+    lo, hi, step = 0.0, 0.0, 0.1
+    while deficit(hi)[0] > 0:
+        hi += step
+        step *= 2
+    step = 0.1
+    while deficit(lo)[0] <= 0:
+        lo -= step
+        step *= 2
+    while hi - lo > tol:
+        mid = (lo + hi) / 2
+        if deficit(mid)[0] > 0:
+            lo = mid
+        else:
+            hi = mid
+    d = (lo + hi) / 2
+    return d, deficit(d)[1]
