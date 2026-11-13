@@ -40,7 +40,10 @@ anything that will go public.
   - Off-site "home" games (NBA Cup semifinals 2023, Mexico City, Paris,
     Austin) carry a home team in both the log and V3, so `neutral` misses
     them. `arenaId` also changes with a naming-rights change (Cleveland
-    and Phoenix 2024-25), so a new ID is not proof of a move.
+    and Phoenix 2024-25), so a new ID is not proof of a move, and it
+    stays the same across real moves (Portland 1995-96, Utah 1991-92, and
+    others), so the same ID is not proof of no move
+    (`docs/findings/capacity-review-flags.md`).
   - The V3 arena name is often the current name, not the historical one
     (a 1996 Celtics game says TD Garden), but not always (a 1997 Sparks
     game says Great Western Forum). It cannot date an arena move until the
