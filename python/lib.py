@@ -222,7 +222,12 @@ def capacities(games: pl.DataFrame) -> pl.DataFrame:
                      "arenaName": d["arenaName"][0], **b})
     est = {"repeat", "flag"}
     prev: dict[tuple, float] = {}
-    for r in sorted(rows, key=lambda r: (r["league"], r["homeTeamId"], r["arenaId"], r["season"])):
+    # A missing arenaId (V3 arena "tbd": the Tokyo openers of 1992, 1994, and
+    # 1996) is its own block, sorted last as R's arrange() does.
+    def order(r):
+        return (r["league"], r["homeTeamId"], r["arenaId"] is None, r["arenaId"] or 0, r["season"])
+
+    for r in sorted(rows, key=order):
         k = (r["league"], r["homeTeamId"], r["arenaId"])
         r["prevCapacity"] = prev.get(k) if r["tier"] in est else None
         if r["tier"] in est:

@@ -108,3 +108,16 @@ def test_capacity_wikipedia(lib):
     assert w.select("season", "capacity", "wikiCapacity").rows() == [(2023, 100.0, 104), (2024, 110.0, 104)]
     assert w["diff"].to_list() == pytest.approx([-4 / 104, 6 / 104])
     assert w["fail"].to_list() == [False, True]
+
+
+def test_missing_arena_is_its_own_secondary_block(lib):
+    # V3 gives arena "tbd" and no arenaId for the Tokyo openers of 1992,
+    # 1994, and 1996; the sort once failed on the missing value.
+    g = games_fixture()
+    tokyo = g.head(1).with_columns(gameId=pl.lit("nba2024x000"), season=pl.lit(2024, pl.Int64),
+                                   arenaId=pl.lit(None, pl.Int64), arenaName=pl.lit("tbd"))
+    c = lib.capacities(pl.concat([g, tokyo]))
+    assert c.height == 4
+    t = c.filter(pl.col("arenaId").is_null())
+    assert t.select("season", "games", "tier").rows() == [(2024, 1, "secondary")]
+    assert c.filter(pl.col("arenaId").is_not_null())["prevCapacity"].to_list() == [None, 100.0, None]

@@ -150,6 +150,11 @@ To settle in plan mode before the step that needs each one:
   3 and step 4 tables.
 - Capacity (`05_capacity.py --check`): `output/capacity.csv` and
   `output/capacity_wikipedia.csv` reproduce.
+- Capacity: a game with no V3 `arenaId` (arena "tbd": the Tokyo openers
+  of 1992, 1994, and 1996, and one Toronto game of December 26, 1996) is
+  its own block, so it is `secondary` under decision 13. Python once
+  failed to sort the missing ID (November 12, 2026); both languages test
+  it now.
 - Win model (`06_win_model.py --check`): the three model tables reproduce;
   a fit stops on any missing or infinite input (a missing record once
   turned a fit into NaN with no error).

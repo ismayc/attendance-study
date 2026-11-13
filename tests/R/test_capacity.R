@@ -96,3 +96,13 @@ test_that("capacity_wikipedia compares and flags", {
   expect_equal(w$season, c(2023, 2024)); expect_equal(w$capacity, c(100, 110))
   expect_equal(w$diff, c(-4 / 104, 6 / 104)); expect_equal(w$fail, c(FALSE, TRUE))
 })
+
+test_that("a missing arena ID is its own secondary block", {
+  g <- games_fixture()
+  tokyo <- g[1, ] |> mutate(gameId = "nba2024x000", season = 2024, arenaId = NA, arenaName = "tbd")
+  c <- capacities(bind_rows(g, tokyo))
+  expect_equal(nrow(c), 4L)
+  t <- c[is.na(c$arenaId), ]
+  expect_equal(t$season, 2024); expect_equal(t$games, 1L); expect_equal(t$tier, "secondary")
+  expect_equal(c$prevCapacity[!is.na(c$arenaId)], c(NA, 100, NA))
+})
