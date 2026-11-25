@@ -59,8 +59,18 @@ echo "=== part 2: road draw tables reproduce ==="
 $PY -I -W ignore python/07_road_draw.py --check | tail -1
 
 echo
+echo "=== part 3: player games (points and inactive gates) and star tables reproduce ==="
+if [ ! -d ../.pbp-archive/events ]; then
+  echo "FAIL: part 3 needs the family play-by-play archive at ../.pbp-archive/events"
+  exit 1
+fi
+$PY -I -W ignore python/08_player_games.py --check | tail -1
+$PY -I -W ignore python/09_star_absence.py --check | tail -1
+
+echo
 echo "=== reconciliation: R vs Python, every table ==="
 Rscript R/attendance.R >/dev/null 2>&1
 Rscript R/win_model.R >/dev/null 2>&1
 Rscript R/road_draw.R >/dev/null 2>&1
+Rscript R/star_absence.R >/dev/null 2>&1
 $PY -I -W ignore python/03_reconcile.py | tail -1

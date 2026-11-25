@@ -692,3 +692,159 @@ def profile_lower(y: np.ndarray, cens: np.ndarray, X: np.ndarray, cluster: list[
             hi = mid
     d = (lo + hi) / 2
     return d, deficit(d)[1]
+
+
+# Part 3: star absence (decision 17 in docs/design.md).
+# The play-by-play archive of the family's shared layer
+# (basketball-analysis-tools/pbp_history.py): one parquet file of
+# PlayByPlayV3 events per league and season start year, regular season.
+ARCHIVE = FAMILY / ".pbp-archive" / "events"
+STAR_SEASONS = {"nba": range(1996, 2026), "wnba": range(1997, 2027)}
+STAR_TOP = {"nba": 25, "wnba": 10}   # stars: the league's top scorers to date
+STAR_MIN_GAMES = 5                   # games played before a player can rank
+PERSON_MAX = 1_000_000_000           # team IDs (1610612737 on, 1611661313 on) are not players
+PTS_RE = r"\((\d+) PTS\)"
+BENCH_FOUL_RE = r"T\.FOUL|[Tt]echnical|Unsportsmanlike"   # a technical: no proof the player played
+EVENT_COLS = ["gameId", "actionType", "personId", "teamId", "description", "home_id", "away_id"]
+
+
+def archive_path(league: str, season: int) -> Path:
+    return ARCHIVE / f"{league}_{season}_rs.parquet"
+
+
+def player_games(events: pl.DataFrame) -> pl.DataFrame:
+    """One row per game, team, and player who appears: gameId, teamId,
+    personId, pts. A player appears when a row names the player's person ID
+    (above 0, below PERSON_MAX) with a team that plays in the game; rows
+    whose team is neither side (fouls and ejections on staff, replay rows)
+    leave, and so do technical fouls and ejections, which a player who
+    sits out can get from the bench (33 V3 inactives had only such rows,
+    November 25, 2026). A Substitution row names the player who goes OUT,
+    so a player who comes in, logs nothing, and stays on to the end has no
+    row (decision 17). Points: the largest running total "(N PTS)" on the
+    player's made shots and free throws (shotValue is 0 outside recent NBA
+    seasons)."""
+    pts = (pl.when(pl.col("actionType").is_in(["Made Shot", "Free Throw"]))
+           .then(pl.col("description").str.extract(PTS_RE, 1).cast(pl.Int64)))
+    bench = (pl.col("actionType") == "Ejection") | (
+        (pl.col("actionType") == "Foul") & pl.col("description").fill_null("").str.contains(BENCH_FOUL_RE))
+    return (
+        events.filter((pl.col("personId") > 0) & (pl.col("personId") < PERSON_MAX)
+                      & ((pl.col("teamId") == pl.col("home_id")) | (pl.col("teamId") == pl.col("away_id")))
+                      & ~bench)
+        .group_by("gameId", "teamId", "personId")
+        .agg(pts.max().fill_null(0).cast(pl.Int64).alias("pts"))
+        .select("gameId", pl.col("teamId").cast(pl.Int64), pl.col("personId").cast(pl.Int64), "pts")
+        .sort("gameId", "teamId", "personId")
+    )
+
+
+def team_games(games: pl.DataFrame, played: set[str]) -> pl.DataFrame:
+    """One row per game and side for games in `played` (games with archive
+    events): gameId, league, season, gameDate (a date), teamId, home (1/0),
+    and prevDate, the date of the team's previous such game that season."""
+    g = games.filter(pl.col("gameId").is_in(list(played)) & pl.col("homeTeamId").is_not_null())
+    sides = pl.concat([
+        g.select("gameId", "league", "season", "gameDate", pl.col("homeTeamId").alias("teamId"), pl.lit(1).alias("home")),
+        g.select("gameId", "league", "season", "gameDate", pl.col("roadTeamId").alias("teamId"), pl.lit(0).alias("home")),
+    ])
+    return (sides.with_columns(pl.col("gameDate").str.to_date(), pl.col("teamId").cast(pl.Int64),
+                               pl.col("home").cast(pl.Int64))
+            .sort("league", "season", "teamId", "gameDate", "gameId")
+            .with_columns(pl.col("gameDate").shift(1).over("league", "season", "teamId").alias("prevDate")))
+
+
+def stars_to_date(apps: pl.DataFrame, dates: pl.DataFrame) -> pl.DataFrame:
+    """The stars before each game date: league, season, gameDate, personId,
+    rank. apps: one row per appearance (league, season, gameDate, personId,
+    pts). dates: league, season, gameDate. A player's points per game over
+    appearances strictly before the date, with STAR_MIN_GAMES or more;
+    the top STAR_TOP[league], ties to more points, then the lower ID."""
+    cum = (apps.sort("league", "season", "personId", "gameDate")
+           .with_columns(pl.col("pts").cum_sum().over("league", "season", "personId").alias("cpts"),
+                         pl.col("pts").cum_count().over("league", "season", "personId").cast(pl.Int64).alias("cgp"))
+           .select("league", "season", "personId", "gameDate", "cpts", "cgp").sort("gameDate"))
+    players = apps.select("league", "season", "personId").unique()
+    grid = dates.unique().join(players, on=["league", "season"]).sort("gameDate")
+    top = pl.col("league").replace_strict(STAR_TOP, return_dtype=pl.Int64)
+    return (grid.join_asof(cum, on="gameDate", by=["league", "season", "personId"], strategy="backward",
+                           allow_exact_matches=False, check_sortedness=False)
+            .filter(pl.col("cgp") >= STAR_MIN_GAMES)
+            .with_columns((pl.col("cpts") / pl.col("cgp")).alias("ppg"))
+            .sort(["league", "season", "gameDate", "ppg", "cpts", "personId"],
+                  descending=[False, False, False, True, True, False])
+            .with_columns((pl.col("personId").cum_count().over("league", "season", "gameDate")).cast(pl.Int64).alias("rank"))
+            .filter(pl.col("rank") <= top)
+            .select("league", "season", "gameDate", "personId", "rank")
+            .sort("league", "season", "gameDate", "rank"))
+
+
+STAR_VARS = ["homeStars", "roadStars", "homeOutKnown", "homeOutSurprise", "roadOutKnown", "roadOutSurprise"]
+
+
+def nested_dummies(frame: pl.DataFrame, var: str, within: str) -> tuple[np.ndarray, list[str]]:
+    """One 0/1 column per level of var, except the smallest level inside
+    each value of within, named var_level. Why: with home team-season and
+    road team-season dummies, each season's road dummies sum to the same
+    season indicator as its home dummies, so one road level per season must
+    go (28 exact collinearities in the first NBA star fit, November 25,
+    2026)."""
+    pairs = sorted(set(zip(frame[within].to_list(), frame[var].to_list())))
+    base, keep = set(), []
+    for w, lev in pairs:
+        if w in base:
+            keep.append(lev)
+        else:
+            base.add(w)
+    v = frame[var].to_numpy()
+    cols = [(v == lev).astype(float) for lev in sorted(keep)]
+    return np.column_stack(cols) if cols else np.zeros((frame.height, 0)), [f"{var}_{lev}" for lev in sorted(keep)]
+
+
+def star_rows(pg: pl.DataFrame, tg: pl.DataFrame) -> pl.DataFrame:
+    """One row per game, team, and star who counts for that team: gameId,
+    league, teamId, home, personId, absent, known (booleans). pg:
+    player_games rows; tg: team_games rows. A star counts for a team in a
+    game when the star appears for it, or is absent: the star's latest
+    appearance before the date was for that team, and the star's next
+    appearance on or after the date (if any) is for it too, so a traded
+    star is not absent for the old team. An absence is known when that
+    latest appearance came before the team's previous game, a surprise
+    when it came in it."""
+    side = tg.select("gameId", "league", "season", "gameDate", "teamId")
+    apps = pg.join(side, on=["gameId", "teamId"])
+    dates = tg.select("league", "season", "gameDate").unique()
+    stars = stars_to_date(apps, dates)
+    a = apps.select("league", "season", "personId", "gameDate", pl.col("teamId").alias("t")).sort("gameDate")
+    last = (stars.sort("gameDate")
+            .join_asof(a.rename({"t": "lastTeam"}).with_columns(pl.col("gameDate").alias("lastDate")), on="gameDate",
+                       by=["league", "season", "personId"], strategy="backward", allow_exact_matches=False,
+                       check_sortedness=False)
+            .join_asof(a.rename({"t": "nextTeam"}), on="gameDate", by=["league", "season", "personId"],
+                       strategy="forward", allow_exact_matches=True, check_sortedness=False))
+    cand = last.join(tg, on=["league", "season", "gameDate"])
+    here = pg.select("gameId", "personId", pl.col("teamId").alias("appTeam"))
+    cand = cand.join(here, on=["gameId", "personId"], how="left")
+    present = (pl.col("appTeam") == pl.col("teamId")).fill_null(False)
+    absent = (pl.col("appTeam").is_null() & (pl.col("lastTeam") == pl.col("teamId"))
+              & (pl.col("nextTeam").is_null() | (pl.col("nextTeam") == pl.col("teamId")))).fill_null(False)
+    return (cand.with_columns(absent.alias("absent"), present.alias("present"))
+            .filter(pl.col("present") | pl.col("absent"))
+            .with_columns((pl.col("absent") & (pl.col("lastDate") < pl.col("prevDate")).fill_null(False)).alias("known"))
+            .select("gameId", "league", "teamId", "home", "personId", "absent", "known")
+            .sort("gameId", "teamId", "personId"))
+
+
+def star_game_vars(pg: pl.DataFrame, tg: pl.DataFrame) -> pl.DataFrame:
+    """Per game (every game of tg): gameId and STAR_VARS, counts of the
+    star_rows of each side: stars, known absences, surprise absences."""
+    counts = (star_rows(pg, tg).group_by("gameId", "home")
+              .agg(pl.len().alias("stars"), pl.col("known").sum().alias("known"),
+                   (pl.col("absent") & ~pl.col("known")).sum().alias("surprise")))
+    out = tg.select("gameId").unique()
+    for h, pre in ((1, "home"), (0, "road")):
+        c = counts.filter(pl.col("home") == h).select(
+            "gameId", pl.col("stars").alias(f"{pre}Stars"), pl.col("known").alias(f"{pre}OutKnown"),
+            pl.col("surprise").alias(f"{pre}OutSurprise"))
+        out = out.join(c, on="gameId", how="left")
+    return out.select("gameId", *[pl.col(v).fill_null(0).cast(pl.Int64) for v in STAR_VARS]).sort("gameId")

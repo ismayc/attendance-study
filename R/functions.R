@@ -515,3 +515,129 @@ parse_summary <- function(response) {
     gameTimeUTC = if (is.null(s$gameTimeUTC)) NA_character_ else s$gameTimeUTC
   )
 }
+
+# Part 3: star absence (decision 17; see python/lib.py for each rule).
+ARCHIVE <- file.path(ROOT, "..", ".pbp-archive", "events")
+STAR_SEASONS <- list(nba = 1996:2025, wnba = 1997:2026)
+STAR_TOP <- c(nba = 25L, wnba = 10L)
+STAR_MIN_GAMES <- 5L
+PERSON_MAX <- 1e9
+BENCH_FOUL_RE <- "T\\.FOUL|[Tt]echnical|Unsportsmanlike"
+EVENT_COLS <- c("gameId", "actionType", "personId", "teamId", "description", "home_id", "away_id")
+STAR_VARS <- c("homeStars", "roadStars", "homeOutKnown", "homeOutSurprise", "roadOutKnown", "roadOutSurprise")
+
+archive_path <- function(league, season) file.path(ARCHIVE, sprintf("%s_%d_rs.parquet", league, season))
+
+read_events <- function(league, season) {
+  nanoparquet::read_parquet(archive_path(league, season), col_select = EVENT_COLS)
+}
+
+# One row per game, team, and player who appears, with points: the first
+# "(N PTS)" on each made shot or free throw, the player's largest.
+player_games <- function(events) {
+  d <- coalesce(events$description, "")
+  scoring <- events$actionType %in% c("Made Shot", "Free Throw") & grepl("\\(\\d+ PTS\\)", d)
+  pts <- rep(NA_integer_, nrow(events))
+  pts[scoring] <- as.integer(sub("^.*?\\((\\d+) PTS\\).*$", "\\1", d[scoring], perl = TRUE))
+  bench <- events$actionType %in% "Ejection" | (events$actionType %in% "Foul" & grepl(BENCH_FOUL_RE, d))
+  # A missing ID makes the test NA; it counts as false, as in polars.
+  keep <- coalesce(events$personId > 0 & events$personId < PERSON_MAX &
+                     (events$teamId == events$home_id | events$teamId == events$away_id) & !bench, FALSE)
+  tibble::tibble(gameId = events$gameId[keep], teamId = events$teamId[keep], personId = events$personId[keep],
+                 pts = pts[keep]) |>
+    group_by(gameId, teamId, personId) |>
+    summarise(pts = if (all(is.na(pts))) 0L else max(pts, na.rm = TRUE), .groups = "drop") |>
+    mutate(teamId = as.numeric(teamId), personId = as.numeric(personId), pts = as.integer(pts)) |>
+    arrange(gameId, teamId, personId)
+}
+
+# One row per game and side for games in played, with the team's previous
+# such game's date that season.
+team_games <- function(games, played) {
+  g <- games |> filter(gameId %in% played, !is.na(homeTeamId))
+  bind_rows(
+    g |> transmute(gameId, league, season, gameDate, teamId = homeTeamId, home = 1L),
+    g |> transmute(gameId, league, season, gameDate, teamId = roadTeamId, home = 0L)
+  ) |>
+    mutate(gameDate = as.Date(gameDate), teamId = as.numeric(teamId)) |>
+    arrange(league, season, teamId, gameDate, gameId) |>
+    group_by(league, season, teamId) |>
+    mutate(prevDate = lag(gameDate)) |>
+    ungroup()
+}
+
+# The stars before each date: the top STAR_TOP[league] by points per game
+# over appearances strictly before it, with STAR_MIN_GAMES or more.
+stars_to_date <- function(apps, dates) {
+  cum <- apps |>
+    arrange(league, season, personId, gameDate) |>
+    group_by(league, season, personId) |>
+    mutate(cpts = cumsum(pts), cgp = row_number()) |>
+    ungroup() |>
+    select(league, season, personId, cumDate = gameDate, cpts, cgp)
+  players <- apps |> distinct(league, season, personId)
+  distinct(dates) |>
+    inner_join(players, by = c("league", "season"), relationship = "many-to-many") |>
+    inner_join(cum, by = join_by(league, season, personId, closest(gameDate > cumDate))) |>
+    filter(cgp >= STAR_MIN_GAMES) |>
+    mutate(ppg = cpts / cgp) |>
+    arrange(league, season, gameDate, desc(ppg), desc(cpts), personId) |>
+    group_by(league, season, gameDate) |>
+    mutate(rank = row_number()) |>
+    ungroup() |>
+    filter(rank <= STAR_TOP[league]) |>
+    select(league, season, gameDate, personId, rank)
+}
+
+# One row per game, team, and star who counts for that team (present or
+# absent), with absent and known.
+star_rows <- function(pg, tg) {
+  side <- tg |> select(gameId, league, season, gameDate, teamId)
+  apps <- pg |> inner_join(side, by = c("gameId", "teamId"))
+  stars <- stars_to_date(apps, tg |> distinct(league, season, gameDate))
+  a <- apps |> select(league, season, personId, appDate = gameDate, t = teamId)
+  cand <- stars |>
+    left_join(a |> rename(lastDate = appDate, lastTeam = t),
+              by = join_by(league, season, personId, closest(gameDate > lastDate))) |>
+    left_join(a |> rename(nextDate = appDate, nextTeam = t),
+              by = join_by(league, season, personId, closest(gameDate <= nextDate))) |>
+    inner_join(tg, by = c("league", "season", "gameDate"), relationship = "many-to-many") |>
+    left_join(pg |> select(gameId, personId, appTeam = teamId), by = c("gameId", "personId"))
+  cand |>
+    mutate(present = coalesce(appTeam == teamId, FALSE),
+           absent = coalesce(is.na(appTeam) & lastTeam == teamId & (is.na(nextTeam) | nextTeam == teamId), FALSE)) |>
+    filter(present | absent) |>
+    mutate(known = absent & coalesce(lastDate < prevDate, FALSE)) |>
+    select(gameId, league, teamId, home, personId, absent, known) |>
+    arrange(gameId, teamId, personId)
+}
+
+# Per game of tg: the six star variables.
+star_game_vars <- function(pg, tg) {
+  counts <- star_rows(pg, tg) |>
+    group_by(gameId, home) |>
+    # New names: a summary that reuses a column name shadows it for the
+    # later arguments of the same call (dplyr-summarise-sequential-masking).
+    summarise(stars = n(), nKnown = sum(known), nSurprise = sum(absent & !known), .groups = "drop") |>
+    rename(known = nKnown, surprise = nSurprise)
+  out <- tg |> distinct(gameId)
+  for (h in c(1L, 0L)) {
+    pre <- if (h == 1L) "home" else "road"
+    c <- counts |> filter(home == h) |> select(gameId, stars, known, surprise)
+    names(c) <- c("gameId", paste0(pre, c("Stars", "OutKnown", "OutSurprise")))
+    out <- out |> left_join(c, by = "gameId")
+  }
+  out |> mutate(across(all_of(STAR_VARS), ~ as.integer(coalesce(.x, 0L)))) |>
+    select(gameId, all_of(STAR_VARS)) |> arrange(gameId)
+}
+
+# One 0/1 column per level of var except the smallest inside each value of
+# within (see python/lib.py nested_dummies).
+nested_dummies <- function(frame, var, within) {
+  p <- distinct(tibble::tibble(w = frame[[within]], v = frame[[var]])) |> arrange(w, v)
+  keep <- sort(p$v[duplicated(p$w)])
+  x <- frame[[var]]
+  D <- matrix(vapply(keep, function(l) as.numeric(x == l), numeric(length(x))), nrow = length(x))
+  colnames(D) <- paste0(var, "_", format(keep, scientific = FALSE, trim = TRUE))
+  D
+}

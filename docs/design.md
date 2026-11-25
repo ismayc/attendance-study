@@ -186,12 +186,58 @@ Road draw (part 2, plan approved November 13, 2026):
       (the part 1 model frame does), so it is a little larger than the
       part 1 sample.
 
+Star absence (part 3, first step; plan approved November 25, 2026):
+
+17. **A star's absence is measured from the play-by-play archive**
+    (`python/08_player_games.py`, `python/09_star_absence.py`,
+    `R/star_absence.R`). Chester's four choices of November 25, 2026:
+    - **Star**: the league's top scorers to date, 25 in the NBA and 10 in
+      the WNBA, by points per game over the season's games before the
+      date, with 5 or more games played (ties to more points, then the
+      lower person ID). Why to date, not last season: a rookie star (the
+      Fever's Caitlin Clark, 2024) counts after five games.
+    - **Source**: appearance in the family archive
+      (`../.pbp-archive/events`, PlayByPlayV3, NBA 1996-97 to 2025-26,
+      WNBA 1997 to 2026), so part 3 starts at NBA 1996-97, not 1983-84.
+      A player appears with any event row for a team in the game, except a
+      technical foul or an ejection alone (players who sit out get those
+      from the bench). Points: the largest running "(N PTS)" total. The V3
+      inactive list is a check only: it exists for NBA 2002-03 on and is
+      empty in most WNBA games, and it misses a dressed star who rests.
+    - **Timing**: an absence is **known** when the star also missed the
+      team's previous game, a **surprise** when the star played in it.
+      **Expectation, written before any fit:** attendance counts tickets
+      distributed, mostly sold in advance, so a surprise absence has an
+      effect near zero; any effect shows in known absences.
+    - **Side**: home and road stars both enter.
+    - A star counts for a team when the star appears for it, or is absent:
+      the latest appearance before the date was for that team, and the
+      next one (if any) is too, so a traded star is not absent for the
+      old team.
+    - Model: the part 2 frame (`lib.road_frame`, `lib.venue_moves`) with
+      home team-season and road team-season fixed effects, the four
+      absence counts, the stars on each side, the home record to date, the
+      day dummies, and **month dummies** (added after the first fit,
+      Chester, November 25, 2026: absences and sellouts both rise from
+      November to April, and without month an absent NBA star seemed to add
+      fans; the no-month fit stays in the table as the evidence). Road
+      team-season dummies drop one base level per season
+      (`lib.nested_dummies`), as each season's road dummies sum to its home
+      dummies; one pooled fit per league (NBA Tobit on share in the
+      model 1 seasons from 1996-97, WNBA OLS on log attendance with
+      `otherVenue`). Home and then road team-seasons with every game
+      censored leave, repeated until none is left. Clusters: home
+      team-season. Beside it, the NBA sellout share by absence group with
+      Wilson intervals.
+    - Games with no archive events (17 at the end of NBA 2012-13, one WNBA
+      1998 game) leave the star sample.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
 
-- The star-absence measure for part 3, which leans on the availability
-  table of the injury idea, not built yet.
+- The rest of part 3: day of week and month, the playoff race, a new
+  arena, an expansion team's first season.
 
 ## Data checks
 
