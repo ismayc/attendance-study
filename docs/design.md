@@ -242,12 +242,66 @@ Star absence (part 3, first step; plan approved November 25, 2026):
     - Games with no archive events (17 at the end of NBA 2012-13, one WNBA
       1998 game) leave the star sample.
 
+The other drivers (part 3; plan approved November 25, 2026):
+
+18. **One game-level model with the playoff race, a new arena, an
+    expansion team, and a relocation** beside the star and calendar terms
+    (`python/10_standings.py`, `python/11_drivers.py`, `R/drivers.R`).
+    Chester's three choices of November 25, 2026: conference from a paced
+    `LeagueStandingsV3` harvest (one request per league-season, cached in
+    `data/raw/standings/`, run in Chester's shell); new arenas from a
+    Wikipedia openings table (`reference/arena_openings.csv`, a second
+    approved exception, with revision IDs); the star seasons as the sample.
+    Written before any fit:
+    - **Postseason line:** per league-season and seeding group (the
+      conference; the whole WNBA from 2016), k = the teams in the playoff or
+      play-in logs. Before each game, lineIn and lineOut are the k-th and
+      (k + 1)-th largest wins minus losses to date. A team above lineOut is
+      (W - L - lineOut) / 2 games inside; any other team
+      (lineIn - (W - L)) / 2 games outside (0 in a tie at the line). **In
+      the race:** 75% or more of the season played and within 3 games (NBA)
+      or 2 (WNBA, about half the schedule). Terms `homeRace`, `roadRace`.
+    - **New arena:** the arena opened, or reopened after a rebuild (the
+      infobox `reopened` date), at most 365 days before the start of the
+      team's first season there (October 1 NBA, May 15 WNBA; an arena that
+      opened during that season counts). A renovation with no reopened date
+      does not count (Oakland Arena 1997), nor does a late move into an
+      older building (the Sparks into Staples Center in 2001). Terms
+      `newArena1` (first season) and `newArena23` (second and third). Why
+      the table: the V3 arena field lags moves around 2000 (the Mavericks'
+      2001-02 games still say Reunion Arena, with crowds of 20,241).
+    - **Expansion:** `expansion1` = a team ID's first season, or its first
+      after a gap (Charlotte 2004, Portland 2026), except the New Orleans
+      Hornets' 2002 ID, a move. **Relocation:** `relocation1` = that 2002
+      move, or a city different from the previous season's standings city.
+    - An expansion team's missing last season is 0.5; `expansion1` takes
+      the difference.
+    - Fixed effects: month, home franchise (not team-season: the drivers
+      are team-season facts), and road team-season. A term with no games in
+      a league's sample has no estimate. Home franchises, then road
+      team-seasons, with every game censored leave, repeated.
+    - Limit: one franchise effect over 30 seasons treats a market as
+      stable; the arena and expansion terms compare a franchise with its
+      own other seasons.
+    - **After the gates, before reading any effect (November 25, 2026).**
+      The first relocation list held two false moves: the Hornets' 2007
+      return to New Orleans and the Clippers' 2015 standings city "LA".
+      Rule added: a relocation is a city the team ID never had before, after
+      the alias LA = Los Angeles. The 2005 Hornets (New Orleans/Oklahoma
+      City) count, a new market. Six WNBA standings records differ from the
+      logs for source reasons (one game missing from each 2007 and 2009
+      pair of logs, and the 2018 Aces forfeit) and are named exceptions in
+      the gate. Every row also counts its treated home team-seasons
+      (`treatedClusters`): a cluster-robust interval on 1 to 4 clusters is
+      not reliable, so any term with fewer than 10 is reported as
+      descriptive, with no interval claim.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
 
-- The rest of part 3: day of week and month, the playoff race, a new
-  arena, an expansion team's first season.
+- None for part 3. Next candidates: the arena-boom test of the NBA sigma
+  drop; the remaining WNBA known-home-absence effect.
 
 ## Data checks
 

@@ -784,6 +784,168 @@ def stars_to_date(apps: pl.DataFrame, dates: pl.DataFrame) -> pl.DataFrame:
 STAR_VARS = ["homeStars", "roadStars", "homeOutKnown", "homeOutSurprise", "roadOutKnown", "roadOutSurprise"]
 
 
+STANDINGS = ROOT / "data" / "raw" / "standings"
+STANDINGS_SCHEMA = {"teamId": pl.Int64, "conference": pl.Utf8, "teamCity": pl.Utf8, "wins": pl.Int64,
+                    "losses": pl.Int64}
+
+
+def standings_path(league: str, season: int) -> Path:
+    return STANDINGS / f"{league}_{season}.json.gz"
+
+
+def parse_standings(response: dict) -> pl.DataFrame:
+    """teamId, conference, teamCity, wins, losses from one LeagueStandingsV3
+    response (its first result set)."""
+    rs = response["resultSets"][0]
+    h = rs["headers"]
+    rows = [(int(r[h.index("TeamID")]), r[h.index("Conference")], r[h.index("TeamCity")],
+             int(r[h.index("WINS")]), int(r[h.index("LOSSES")])) for r in rs["rowSet"]]
+    return pl.DataFrame(rows, schema=STANDINGS_SCHEMA, orient="row").sort("teamId")
+
+
+def read_standings(league: str, season: int) -> pl.DataFrame:
+    with gzip.open(standings_path(league, season), "rt", encoding="utf-8") as f:
+        return parse_standings(json.load(f))
+
+
+# Part 3, the other drivers (decision 18).
+RACE_GAMES = {"nba": 3.0, "wnba": 2.0}   # within this many games of the line
+RACE_LATE = 0.75                         # share of the season played before the race counts
+WNBA_LEAGUE_WIDE = 2016                  # WNBA playoff seeding is league-wide from this season
+NEW_ARENA_DAYS = 365                     # an arena opened this close to the season counts as new
+SEASON_START = {"nba": (10, 1), "wnba": (5, 15)}
+# A team ID whose first season was a move, not an expansion: the New
+# Orleans Hornets (the Charlotte franchise) in 2002.
+RELOCATED_IDS = {("nba", 1610612740, 2002)}
+
+
+def postseason_path(league: str, season: int, kind: str) -> Path:
+    """The playoff ("po") or play-in ("pi") log file of a season."""
+    year = season + 1 if league == "nba" else season
+    return GAMELOGS / f"{league}_{year}_{kind}.csv"
+
+
+def postseason_teams(league: str, season: int) -> set[int]:
+    """Team IDs in the season's playoff or play-in logs."""
+    ids: set[int] = set()
+    for kind in ("po", "pi"):
+        p = postseason_path(league, season, kind)
+        if p.exists():
+            ids |= {int(t) for t in pl.read_csv(p, infer_schema_length=0)["TEAM_ID"].to_list()}
+    return ids
+
+
+def race_groups(standings: pl.DataFrame, post: pl.DataFrame) -> pl.DataFrame:
+    """league, season, teamId, grp, k: each team's seeding group (its
+    conference; the whole WNBA from WNBA_LEAGUE_WIDE) and the number of
+    postseason teams in that group. standings: league, season, teamId,
+    conference. post: league, season, teamId (postseason teams)."""
+    g = standings.with_columns(
+        pl.when((pl.col("league") == "wnba") & (pl.col("season") >= WNBA_LEAGUE_WIDE))
+        .then(pl.lit("League")).otherwise(pl.col("conference")).alias("grp"))
+    k = (g.join(post, on=["league", "season", "teamId"]).group_by("league", "season", "grp")
+         .agg(pl.len().cast(pl.Int64).alias("k")))
+    return g.join(k, on=["league", "season", "grp"], how="left").with_columns(pl.col("k").fill_null(0)) \
+        .select("league", "season", "teamId", "grp", "k")
+
+
+def race_vars(records: pl.DataFrame, dates: pl.DataFrame, groups: pl.DataFrame) -> pl.DataFrame:
+    """gameId, teamId, gamesFromLine, inRace for every team-game of records.
+    records: gameId, teamId, league, season, gameDate (a date), win (0/1),
+    priorGames, seasonGames. dates: league, season, gameDate (the dates to
+    evaluate). groups: race_groups rows. Before each game, the
+    group's wins minus losses to date (games strictly before the date);
+    lineIn and lineOut are the k-th and (k + 1)-th largest. A team above
+    lineOut is (W - L - lineOut) / 2 games inside, any other team
+    (lineIn - (W - L)) / 2 games outside (0 in a tie at the line). In the
+    race: RACE_LATE of the season played, and within RACE_GAMES[league]."""
+    r = records.join(groups, on=["league", "season", "teamId"])
+    cum = (r.sort("gameDate", "league", "season", "teamId").with_columns(
+        (2 * pl.col("win") - 1).cum_sum().over("league", "season", "teamId").alias("diff"))
+        .select("league", "season", "teamId", pl.col("gameDate").alias("d"), "diff"))
+    # join_asof needs both sides sorted on the key; dates may come in any
+    # order (a unique() upstream), and an unsorted left side gives wrong
+    # matches that change from run to run.
+    grid = (dates.join(groups, on=["league", "season"]).sort("gameDate", "league", "season", "teamId")
+            .join_asof(cum.rename({"d": "gameDate"}).sort("gameDate"), on="gameDate",
+                       by=["league", "season", "teamId"], strategy="backward", allow_exact_matches=False,
+                       check_sortedness=False)
+            .with_columns(pl.col("diff").fill_null(0)))
+    lines = (grid.sort("diff", descending=True).group_by("league", "season", "gameDate", "grp")
+             .agg(pl.col("diff").alias("v"), pl.col("k").first())
+             # k = 0 would ask for index -1, which polars reads from the end.
+             .with_columns(pl.when(pl.col("k") >= 1).then(pl.col("v").list.get(pl.col("k") - 1, null_on_oob=True))
+                           .alias("lineIn"),
+                           pl.col("v").list.get(pl.col("k"), null_on_oob=True).alias("lineOut"))
+             .drop("v", "k"))
+    own = (grid.join(lines, on=["league", "season", "gameDate", "grp"])
+           .with_columns(pl.when(pl.col("diff") > pl.col("lineOut"))
+                         .then((pl.col("diff") - pl.col("lineOut")) / 2)
+                         .otherwise((pl.col("lineIn") - pl.col("diff")) / 2).alias("gamesFromLine")))
+    late = pl.col("priorGames") >= RACE_LATE * pl.col("seasonGames")
+    near = pl.col("gamesFromLine") <= pl.col("league").replace_strict(RACE_GAMES, return_dtype=pl.Float64)
+    return (r.join(own.select("league", "season", "gameDate", "teamId", "gamesFromLine"),
+                   on=["league", "season", "gameDate", "teamId"], how="left")
+            .with_columns((late & near).fill_null(False).cast(pl.Int64).alias("inRace"))
+            .select("gameId", "teamId", "gamesFromLine", "inRace").sort("gameId", "teamId"))
+
+
+def new_arenas(openings: pl.DataFrame) -> pl.DataFrame:
+    """league, teamId, firstSeason for the moves that count: the arena
+    opened (or reopened after a rebuild) at most NEW_ARENA_DAYS before the
+    start of the team's first season there (October 1 NBA, May 15 WNBA;
+    an arena that opened during that season counts)."""
+    rows = []
+    for lg, t, opened, reopened, s in openings.select("league", "teamId", "opened", "reopened",
+                                                      "firstSeason").iter_rows():
+        o = datetime.strptime(reopened or opened, "%Y-%m-%d")
+        m, d = SEASON_START[lg]
+        if (datetime(s, m, d) - o).days <= NEW_ARENA_DAYS:
+            rows.append((lg, t, s))
+    return pl.DataFrame(rows, schema={"league": pl.Utf8, "teamId": pl.Int64, "firstSeason": pl.Int64}, orient="row")
+
+
+def arena_vars(frame: pl.DataFrame, arenas: pl.DataFrame) -> pl.DataFrame:
+    """Adds newArena1 (the home team's first season in a new arena) and
+    newArena23 (its second and third) to a frame with league, season, and
+    homeTeamId."""
+    a = arenas.rename({"teamId": "homeTeamId"})
+    j = (frame.select("league", "season", "homeTeamId").unique()
+         .join(a, on=["league", "homeTeamId"], how="left")
+         .with_columns((pl.col("season") - pl.col("firstSeason")).alias("age"))
+         .group_by("league", "season", "homeTeamId")
+         .agg((pl.col("age") == 0).sum().cast(pl.Int64).alias("newArena1"),
+              pl.col("age").is_between(1, 2).sum().cast(pl.Int64).alias("newArena23")))
+    return frame.join(j, on=["league", "season", "homeTeamId"], how="left")
+
+
+CITY_ALIASES = {"LA": "Los Angeles"}   # the standings call the Clippers "LA" from 2015-16
+
+
+def team_seasons(presence: pl.DataFrame) -> pl.DataFrame:
+    """league, teamId, season, expansion1, relocation1. presence: league,
+    season, teamId, teamCity (one row per team-season; teamCity may be
+    missing outside the standings seasons). expansion1: the team ID played
+    this season but not the one before (a first season or a return),
+    except RELOCATED_IDS, which are relocation1. relocation1 also: the
+    city differs from the previous season's, both known, and the team had
+    no earlier season in it (the Hornets' 2007 return to New Orleans is not
+    a move). City names pass through CITY_ALIASES first."""
+    p = (presence.with_columns(pl.col("teamCity").replace(CITY_ALIASES))
+         .sort("league", "teamId", "season").with_columns(
+        pl.col("season").shift(1).over("league", "teamId").alias("prev"),
+        pl.col("teamCity").shift(1).over("league", "teamId").alias("prevCity"),
+        pl.col("season").min().over("league", "teamId", "teamCity").alias("cityFirst")))
+    moved_id = pl.struct("league", "teamId", "season").is_in(
+        [{"league": a, "teamId": b, "season": c} for a, b, c in sorted(RELOCATED_IDS)])
+    fresh = pl.col("prev").is_null() | (pl.col("season") - pl.col("prev") > 1)
+    city = ((pl.col("prev") == pl.col("season") - 1) & (pl.col("teamCity") != pl.col("prevCity"))
+            & (pl.col("cityFirst") == pl.col("season")))
+    return p.select("league", "teamId", "season",
+                    (fresh & ~moved_id).cast(pl.Int64).alias("expansion1"),
+                    (moved_id | city.fill_null(False)).cast(pl.Int64).alias("relocation1"))
+
+
 ARENA_TZ = {"Eastern": "America/New_York", "Central": "America/Chicago", "Mountain": "America/Denver",
             "Pacific": "America/Los_Angeles"}
 DAY_GAME_HOUR = 15   # a game that starts before 3 pm local time is a day game

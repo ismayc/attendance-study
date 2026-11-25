@@ -26,6 +26,8 @@ PAIRS = [
     (ROOT / "output" / "star_absence.csv", ROOT / "data" / "star_absence_r.csv", ["league", "model", "term"]),
     (ROOT / "output" / "star_sellout.csv", ROOT / "data" / "star_sellout_r.csv", ["side", "group"]),
     (ROOT / "output" / "star_counts.csv", ROOT / "data" / "star_counts_r.csv", ["league", "season"]),
+    (ROOT / "output" / "drivers.csv", ROOT / "data" / "drivers_r.csv", ["league", "model", "term"]),
+    (ROOT / "output" / "race_counts.csv", ROOT / "data" / "race_counts_r.csv", ["league", "season"]),
     (ROOT / "data" / "star_games.csv", ROOT / "data" / "star_games_r.csv", ["gameId"]),
     (ROOT / "data" / "player_games.csv", ROOT / "data" / "player_games_r.csv", ["gameId", "teamId", "personId"]),
     (ROOT / "data" / "games.csv", ROOT / "data" / "games_r.csv", ["gameId"]),

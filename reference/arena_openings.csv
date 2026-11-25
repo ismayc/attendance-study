@@ -1,0 +1,39 @@
+league,teamId,team,arena,opened,reopened,firstSeason,page,revid,retrieved,note
+nba,1610612741,Chicago Bulls,United Center,1994-08-18,,1994,United Center,1386897774,2026-11-25,
+nba,1610612739,Cleveland Cavaliers,Gund Arena,1994-10-17,,1994,Rocket Arena,1387488737,2026-11-25,
+nba,1610612757,Portland Trail Blazers,Rose Garden,1995-10-12,,1995,Moda Center,1387462785,2026-11-25,
+nba,1610612738,Boston Celtics,FleetCenter,1995-09-30,,1995,TD Garden,1386898786,2026-11-25,
+nba,1610612760,Seattle SuperSonics,KeyArena,1962-04-21,1995-10-26,1995,Climate Pledge Arena,1387250078,2026-11-25,rebuilt 1994-95; reopened date counts
+nba,1610612763,Vancouver Grizzlies,General Motors Place,1995-09-21,,1995,Rogers Arena,1379918849,2026-11-25,expansion season too
+nba,1610612755,Philadelphia 76ers,CoreStates Center,1996-08-12,,1996,Xfinity Mobile Arena,1386640273,2026-11-25,
+nba,1610612744,Golden State Warriors,Oakland Arena,1966-11-09,,1997,Oakland Arena,1384667177,2026-11-25,renovated 1996-97 with no reopened date in the infobox: does not count
+nba,1610612764,Washington Wizards,MCI Center,1997-12-02,,1997,Capital One Arena,1386653888,2026-11-25,moved in December 1997
+nba,1610612761,Toronto Raptors,Air Canada Centre,1999-02-19,,1998,Scotiabank Arena,1387549175,2026-11-25,moved February 21 1999 during the 1998-99 lockout season
+nba,1610612737,Atlanta Hawks,Philips Arena,1999-09-18,,1999,State Farm Arena,1381330441,2026-11-25,
+nba,1610612747,Los Angeles Lakers,Staples Center,1999-10-17,,1999,Crypto.com Arena,1387457637,2026-11-25,
+nba,1610612746,Los Angeles Clippers,Staples Center,1999-10-17,,1999,Crypto.com Arena,1387457637,2026-11-25,
+nba,1610612754,Indiana Pacers,Conseco Fieldhouse,1999-11-06,,1999,Gainbridge Fieldhouse,1381441842,2026-11-25,
+nba,1610612743,Denver Nuggets,Pepsi Center,1999-10-01,,1999,Ball Arena,1386639493,2026-11-25,
+nba,1610612748,Miami Heat,American Airlines Arena,1999-12-31,,1999,Kaseya Center,1387317035,2026-11-25,moved January 2000 during the 1999-00 season
+nba,1610612742,Dallas Mavericks,American Airlines Center,2001-07-17,,2001,American Airlines Center,1385792150,2026-11-25,V3 still names Reunion Arena in 2001-02
+nba,1610612759,San Antonio Spurs,SBC Center,2002-10-18,,2002,Frost Bank Center,1386342580,2026-11-25,
+nba,1610612745,Houston Rockets,Toyota Center,2003-10-06,,2003,Toyota Center,1386293104,2026-11-25,
+nba,1610612763,Memphis Grizzlies,FedExForum,2004-09-06,,2004,FedExForum,1373012936,2026-11-25,
+nba,1610612766,Charlotte Bobcats,Charlotte Bobcats Arena,2005-10-21,,2005,Spectrum Center (arena),1387139617,2026-11-25,
+nba,1610612753,Orlando Magic,Amway Center,2010-10-01,,2010,Kia Center,1377516173,2026-11-25,
+nba,1610612751,Brooklyn Nets,Barclays Center,2012-09-21,,2012,Barclays Center,1387383579,2026-11-25,relocation from New Jersey too
+nba,1610612758,Sacramento Kings,Golden 1 Center,2016-09-30,,2016,Golden 1 Center,1386503588,2026-11-25,
+nba,1610612765,Detroit Pistons,Little Caesars Arena,2017-09-05,,2017,Little Caesars Arena,1387293982,2026-11-25,
+nba,1610612749,Milwaukee Bucks,Fiserv Forum,2018-08-26,,2018,Fiserv Forum,1387398444,2026-11-25,
+nba,1610612744,Golden State Warriors,Chase Center,2019-09-06,,2019,Chase Center,1383273881,2026-11-25,
+nba,1610612746,Los Angeles Clippers,Intuit Dome,2024-08-15,,2024,Intuit Dome,1386670635,2026-11-25,
+wnba,1611661326,Miami Sol,American Airlines Arena,1999-12-31,,2000,Kaseya Center,1387317035,2026-11-25,expansion season too
+wnba,1611661325,Indiana Fever,Conseco Fieldhouse,1999-11-06,,2000,Gainbridge Fieldhouse,1381441842,2026-11-25,expansion season too
+wnba,1611661320,Los Angeles Sparks,Staples Center,1999-10-17,,2001,Crypto.com Arena,1387457637,2026-11-25,19 months after opening: does not count
+wnba,1611661323,Connecticut Sun,Mohegan Sun Arena,2001-10-01,,2003,Mohegan Sun Arena,1382545065,2026-11-25,infobox gives October 2001 only; relocation from Orlando
+wnba,1611661319,San Antonio Silver Stars,SBC Center,2002-10-18,,2003,Frost Bank Center,1386342580,2026-11-25,relocation from Utah too
+wnba,1611661316,Houston Comets,Toyota Center,2003-10-06,,2004,Toyota Center,1386293104,2026-11-25,V3 still names Compaq Center in 2004
+wnba,1611661329,Chicago Sky,Wintrust Arena,2017-10-14,,2018,Wintrust Arena,1387060791,2026-11-25,
+wnba,1611661322,Washington Mystics,Entertainment and Sports Arena,2018-09-22,,2019,CareFirst Arena,1381261335,2026-11-25,
+wnba,1611661330,Atlanta Dream,Gateway Center Arena,2019-11-09,,2021,Gateway Center Arena,1382318421,2026-11-25,18 months after opening (2020 bubble season): does not count
+wnba,1611661328,Seattle Storm,Climate Pledge Arena,1962-04-21,2021-10-19,2022,Climate Pledge Arena,1387250078,2026-11-25,rebuilt 2018-21; reopened date counts

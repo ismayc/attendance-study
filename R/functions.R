@@ -667,3 +667,116 @@ home_games_left <- function(games) {
     ungroup() |>
     select(gameId, homeGamesLeft)
 }
+
+# Part 3, the other drivers (decision 18; see python/lib.py for each rule).
+STANDINGS <- file.path(ROOT, "data", "raw", "standings")
+RACE_GAMES <- c(nba = 3, wnba = 2)
+RACE_LATE <- 0.75
+WNBA_LEAGUE_WIDE <- 2016L
+NEW_ARENA_DAYS <- 365
+SEASON_START <- list(nba = c(10L, 1L), wnba = c(5L, 15L))
+RELOCATED_IDS <- c("nba 1610612740 2002")
+
+standings_path <- function(league, season) file.path(STANDINGS, sprintf("%s_%d.json.gz", league, season))
+
+parse_standings <- function(response) {
+  rs <- response$resultSets[[1]]
+  h <- unlist(rs$headers)
+  col <- function(name) vapply(rs$rowSet, function(r) r[[match(name, h)]], FUN.VALUE = if (name %in% c("Conference", "TeamCity")) character(1) else numeric(1))
+  tibble::tibble(teamId = col("TeamID"), conference = col("Conference"), teamCity = col("TeamCity"),
+                 wins = as.integer(col("WINS")), losses = as.integer(col("LOSSES"))) |>
+    arrange(teamId)
+}
+
+read_standings <- function(league, season) parse_standings(jsonlite::read_json(standings_path(league, season)))
+
+postseason_path <- function(league, season, kind) {
+  year <- if (league == "nba") season + 1L else season
+  file.path(GAMELOGS, sprintf("%s_%d_%s.csv", league, year, kind))
+}
+
+postseason_teams <- function(league, season) {
+  ids <- numeric()
+  for (kind in c("po", "pi")) {
+    p <- postseason_path(league, season, kind)
+    if (file.exists(p)) ids <- c(ids, as.numeric(readr::read_csv(p, col_types = readr::cols(.default = "c"),
+                                                                 progress = FALSE)$TEAM_ID))
+  }
+  sort(unique(ids))
+}
+
+race_groups <- function(standings, post) {
+  g <- standings |>
+    mutate(grp = if_else(league == "wnba" & season >= WNBA_LEAGUE_WIDE, "League", conference))
+  k <- g |> inner_join(post, by = c("league", "season", "teamId")) |>
+    count(league, season, grp, name = "k")
+  g |> left_join(k, by = c("league", "season", "grp")) |>
+    mutate(k = as.integer(coalesce(k, 0L))) |>
+    select(league, season, teamId, grp, k)
+}
+
+race_vars <- function(records, dates, groups) {
+  r <- records |> inner_join(groups, by = c("league", "season", "teamId"))
+  cum <- r |> arrange(gameDate) |> group_by(league, season, teamId) |>
+    mutate(diff = cumsum(2L * win - 1L)) |> ungroup() |>
+    select(league, season, teamId, d = gameDate, diff)
+  grid <- dates |>
+    inner_join(groups, by = c("league", "season"), relationship = "many-to-many") |>
+    left_join(cum, by = join_by(league, season, teamId, closest(gameDate > d))) |>
+    mutate(diff = coalesce(as.numeric(diff), 0))
+  nth_or_na <- function(v, i) if (i >= 1 && i <= length(v)) v[i] else NA_real_
+  lines <- grid |>
+    group_by(league, season, gameDate, grp) |>
+    summarise(lineIn = nth_or_na(sort(diff, decreasing = TRUE), first(k)),
+              lineOut = nth_or_na(sort(diff, decreasing = TRUE), first(k) + 1L), .groups = "drop")
+  own <- grid |>
+    inner_join(lines, by = c("league", "season", "gameDate", "grp")) |>
+    mutate(gamesFromLine = if_else(coalesce(diff > lineOut, FALSE), (diff - lineOut) / 2, (lineIn - diff) / 2))
+  r |>
+    left_join(own |> select(league, season, gameDate, teamId, gamesFromLine),
+              by = c("league", "season", "gameDate", "teamId")) |>
+    mutate(inRace = as.integer(coalesce(priorGames >= RACE_LATE * seasonGames &
+                                          gamesFromLine <= RACE_GAMES[league], FALSE))) |>
+    select(gameId, teamId, gamesFromLine, inRace) |>
+    arrange(gameId, teamId)
+}
+
+new_arenas <- function(openings) {
+  o <- as.Date(ifelse(is.na(openings$reopened) | openings$reopened == "", openings$opened, openings$reopened))
+  start <- as.Date(vapply(seq_len(nrow(openings)), function(i) {
+    md <- SEASON_START[[openings$league[i]]]
+    sprintf("%d-%02d-%02d", as.integer(openings$firstSeason[i]), md[1], md[2])
+  }, character(1)))
+  keep <- as.numeric(start - o) <= NEW_ARENA_DAYS
+  tibble::tibble(league = openings$league[keep], teamId = as.numeric(openings$teamId[keep]),
+                 firstSeason = as.integer(openings$firstSeason[keep]))
+}
+
+arena_vars <- function(frame, arenas) {
+  j <- frame |> distinct(league, season, homeTeamId) |>
+    left_join(arenas |> rename(homeTeamId = teamId), by = c("league", "homeTeamId"), relationship = "many-to-many") |>
+    mutate(age = season - firstSeason) |>
+    group_by(league, season, homeTeamId) |>
+    summarise(newArena1 = as.integer(sum(age == 0, na.rm = TRUE)),
+              newArena23 = as.integer(sum(age >= 1 & age <= 2, na.rm = TRUE)), .groups = "drop")
+  frame |> left_join(j, by = c("league", "season", "homeTeamId"))
+}
+
+CITY_ALIASES <- c(LA = "Los Angeles")
+
+team_seasons <- function(presence) {
+  presence |>
+    mutate(teamCity = ifelse(!is.na(teamCity) & teamCity %in% names(CITY_ALIASES),
+                             unname(CITY_ALIASES[teamCity]), teamCity)) |>
+    arrange(league, teamId, season) |>
+    group_by(league, teamId) |>
+    mutate(prev = lag(season), prevCity = lag(teamCity)) |>
+    group_by(league, teamId, teamCity) |>
+    mutate(cityFirst = min(season)) |>
+    ungroup() |>
+    mutate(moved = paste(league, format(teamId, scientific = FALSE), season) %in% RELOCATED_IDS,
+           fresh = is.na(prev) | season - prev > 1,
+           city = coalesce(prev == season - 1 & teamCity != prevCity & cityFirst == season, FALSE)) |>
+    transmute(league, teamId, season, expansion1 = as.integer(fresh & !moved),
+              relocation1 = as.integer(moved | city))
+}

@@ -68,9 +68,15 @@ $PY -I -W ignore python/08_player_games.py --check | tail -1
 $PY -I -W ignore python/09_star_absence.py --check | tail -1
 
 echo
+echo "=== part 3: standings cache, driver gates, and driver tables reproduce ==="
+$PY -I -W ignore python/10_standings.py --check | tail -1
+$PY -I -W ignore python/11_drivers.py --check | tail -1
+
+echo
 echo "=== reconciliation: R vs Python, every table ==="
 Rscript R/attendance.R >/dev/null 2>&1
 Rscript R/win_model.R >/dev/null 2>&1
 Rscript R/road_draw.R >/dev/null 2>&1
 Rscript R/star_absence.R >/dev/null 2>&1
+Rscript R/drivers.R >/dev/null 2>&1
 $PY -I -W ignore python/03_reconcile.py | tail -1
