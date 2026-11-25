@@ -641,3 +641,29 @@ nested_dummies <- function(frame, var, within) {
   colnames(D) <- paste0(var, "_", format(keep, scientific = FALSE, trim = TRUE))
   D
 }
+
+ARENA_TZ <- c(Eastern = "America/New_York", Central = "America/Chicago", Mountain = "America/Denver",
+              Pacific = "America/Los_Angeles")
+DAY_GAME_HOUR <- 15L
+
+# The local start hour from a V3 response (see python/lib.py local_hour).
+local_hour <- function(response) {
+  s <- response$boxScoreSummary
+  zone <- s$arena$arenaTimezone; utc <- s$gameTimeUTC
+  if (is.null(zone) || !zone %in% names(ARENA_TZ) || is.null(utc) || identical(utc, "")) return(NA_integer_)
+  name <- if (zone == "Mountain" && identical(s$arena$arenaState, "AZ")) "America/Phoenix" else ARENA_TZ[[zone]]
+  t <- as.POSIXct(substr(utc, 1, 19), format = "%Y-%m-%dT%H:%M:%S", tz = "UTC")
+  as.integer(format(t, "%H", tz = name))
+}
+
+# gameId and homeGamesLeft: the home team's home games after this one that
+# season, over games that are not neutral (see python/lib.py).
+home_games_left <- function(games) {
+  games |>
+    filter(!neutral, !is.na(homeTeamId)) |>
+    arrange(league, season, homeTeamId, gameDate, gameId) |>
+    group_by(league, season, homeTeamId) |>
+    mutate(homeGamesLeft = as.integer(n() - row_number())) |>
+    ungroup() |>
+    select(gameId, homeGamesLeft)
+}

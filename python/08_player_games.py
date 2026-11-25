@@ -8,7 +8,8 @@ and writes:
   data/player_games.csv  local: one row per game, team, and player who
                          appears, with points (lib.player_games)
   data/star_games.csv    local: one row per game with archive events, the
-                         six star variables (lib.star_game_vars)
+                         six star variables (lib.star_game_vars) and the
+                         local start hour (lib.local_hour, from the V3 cache)
   output/star_counts.csv committed: per league and season, the games with
                          star variables and the sums of the six variables
 
@@ -121,6 +122,10 @@ def main() -> int:
     tg = lib.team_games(games, set(pg["gameId"].unique().to_list()))
     sg = lib.star_game_vars(pg, tg)
     counts = star_counts(sg, tg)
+    hours = [lib.local_hour(lib.read_summary(lib.summary_path(g))) if lib.summary_path(g).exists() else None
+             for g in sg["gameId"].to_list()]
+    sg = sg.with_columns(pl.Series("localHour", hours, dtype=pl.Int64))
+    print(f"local start hour: {sg['localHour'].null_count()} of {sg.height} games have none (abroad or no record)")
     rate, bad = points_gate(pg)
     low = rate.filter(pl.col("rate") < 1)
     print(f"points: {rate.height} league-seasons, {rate.height - low.height} match in every team-game")

@@ -32,7 +32,9 @@ import gzip
 import json
 import math
 import statistics
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import polars as pl
@@ -780,6 +782,38 @@ def stars_to_date(apps: pl.DataFrame, dates: pl.DataFrame) -> pl.DataFrame:
 
 
 STAR_VARS = ["homeStars", "roadStars", "homeOutKnown", "homeOutSurprise", "roadOutKnown", "roadOutSurprise"]
+
+
+ARENA_TZ = {"Eastern": "America/New_York", "Central": "America/Chicago", "Mountain": "America/Denver",
+            "Pacific": "America/Los_Angeles"}
+DAY_GAME_HOUR = 15   # a game that starts before 3 pm local time is a day game
+
+
+def local_hour(response: dict) -> int | None:
+    """The local start hour of a game from its V3 response: gameTimeUTC in
+    the arena's time zone (arenaTimezone; an Arizona arena keeps no
+    daylight saving, America/Phoenix). None when either is missing or the
+    zone is not one of the four (games abroad, null records)."""
+    s = response.get("boxScoreSummary") or {}
+    arena = s.get("arena") or {}
+    zone, utc = arena.get("arenaTimezone"), s.get("gameTimeUTC")
+    if zone not in ARENA_TZ or not utc:
+        return None
+    name = "America/Phoenix" if zone == "Mountain" and arena.get("arenaState") == "AZ" else ARENA_TZ[zone]
+    t =datetime.strptime(utc[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=ZoneInfo("UTC"))
+    return t.astimezone(ZoneInfo(name)).hour
+
+
+def home_games_left(games: pl.DataFrame) -> pl.DataFrame:
+    """gameId and homeGamesLeft: the home team's home games after this one
+    in the season (0 for its final home game), over the games that are not
+    neutral, ordered by date and then game ID."""
+    return (games.filter(~pl.col("neutral") & pl.col("homeTeamId").is_not_null())
+            .sort("league", "season", "homeTeamId", "gameDate", "gameId")
+            .with_columns((pl.len().over("league", "season", "homeTeamId")
+                           - pl.int_range(1, pl.len() + 1).over("league", "season", "homeTeamId"))
+                          .cast(pl.Int64).alias("homeGamesLeft"))
+            .select("gameId", "homeGamesLeft"))
 
 
 def nested_dummies(frame: pl.DataFrame, var: str, within: str) -> tuple[np.ndarray, list[str]]:

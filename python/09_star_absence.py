@@ -20,8 +20,12 @@ attendance, with otherVenue. Both: home team-season and road team-season
 dummies, the home record to date, Friday, Saturday, and Sunday, and month
 dummies (Chester, November 25, 2026: star absences and sellouts both rise
 from November to April, so without month an absent star seems to add
-fans). Each model is also fitted with no month dummies (model name ending
-_no_month), kept as the evidence for that choice. Units: NBA
+fans), and three calendar terms (Chester, the same day, after the WNBA
+check): a day game (local start before 3 pm), the home team's final home
+game, and its last three home games. Two sensitivity fits sit beside each
+main model: month dummies only (model name ending _month_only) and neither
+(_no_month). A game with no local start hour (abroad, no record) leaves.
+Units: NBA
 in share of capacity (0.01 is one point), WNBA in percent; se on the
 model's linear scale. Clusters: home team-season. R/star_absence.R writes
 the same tables to data/*_r.csv for 03_reconcile.py.
@@ -44,6 +48,8 @@ import lib  # noqa: E402
 VENUES = lib.ROOT / "reference" / "venue_capacity.csv"
 OUT_TERMS = ["homeOutKnown", "homeOutSurprise", "roadOutKnown", "roadOutSurprise"]
 STAR_TERMS = ["homeStars", "roadStars"]
+CAL_TERMS = ["dayGame", "lastHome", "last3"]
+VARIANTS = [("", True, True), ("_month_only", True, False), ("_no_month", False, False)]
 BASE = ["winPctToDate", "fri", "sat", "sun"]
 CONTRASTS = [("homeKnownMinusSurprise", "homeOutKnown", "homeOutSurprise"),
              ("roadKnownMinusSurprise", "roadOutKnown", "roadOutSurprise")]
@@ -67,13 +73,19 @@ def load() -> pl.DataFrame:
         in_star = in_star | ((pl.col("league") == lg) & pl.col("season").is_in(list(seasons)))
     frame = frame.filter(in_star)
     out = frame.join(star, on="gameId")
+    hourless = out["localHour"].null_count()
+    out = out.filter(pl.col("localHour").is_not_null()).join(lib.home_games_left(games), on="gameId")
+    print(f"local start hour: {hourless} games in the star sample have none and leave")
     loss = 1 - out.height / frame.height
     print(f"star sample: {out.height} of {frame.height} part 2 games in the star seasons ({loss:.2%} lost)")
     if loss > LOSS_MAX:
         raise SystemExit(f"star sample loses {loss:.2%} of the part 2 games (limit {LOSS_MAX:.0%}): stop and ask")
     return out.with_columns((pl.col("homeTeamId") * 10000 + pl.col("season")).alias("homeTeamSeason"),
                             (pl.col("roadTeamId") * 10000 + pl.col("season")).alias("roadTeamSeason"),
-                            pl.col("gameDate").str.to_date().dt.month().cast(pl.Int64).alias("month"))
+                            pl.col("gameDate").str.to_date().dt.month().cast(pl.Int64).alias("month"),
+                            (pl.col("localHour") < lib.DAY_GAME_HOUR).cast(pl.Int64).alias("dayGame"),
+                            (pl.col("homeGamesLeft") == 0).cast(pl.Int64).alias("lastHome"),
+                            (pl.col("homeGamesLeft") <= 2).cast(pl.Int64).alias("last3"))
 
 
 def clusters(d: pl.DataFrame) -> list[str]:
@@ -118,7 +130,7 @@ def effect_rows(league, model, scale, names, b, cov, m, extra) -> list[dict]:
             v = [100 * (math.exp(x) - 1) for x in v]
         rows.append({"league": league, "model": model, "term": term, "scale": scale, "estimate": v[0], "se": se,
                      "lo": v[1], "hi": v[2], "events": events, **extra})
-    for term in OUT_TERMS + STAR_TERMS:
+    for term in OUT_TERMS + STAR_TERMS + [t for t in CAL_TERMS if t in names]:
         j = names.index(term)
         add(term, float(b[j]), math.sqrt(cov[j, j]), int(m[term].sum()))
     for term, k, s in CONTRASTS:
@@ -133,13 +145,14 @@ def star_absence(frame: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
     m, nh, nr = drop_censored(d)
     w = frame.filter(pl.col("league") == "wnba")
     rows = []
-    for month, tag in ((True, ""), (False, "_no_month")):
-        X, names = design(m, OUT_TERMS + STAR_TERMS + BASE, month)
+    for tag, month, cal in VARIANTS:
+        covars = OUT_TERMS + STAR_TERMS + BASE + (CAL_TERMS if cal else [])
+        X, names = design(m, covars, month)
         fit = lib.tobit_fit(np.minimum(m["share"].to_numpy(), 1.0), m["censored"].to_numpy(), X, clusters(m))
         extra = {"n": fit["n"], "censored": fit["censored"], "clusters": len(set(clusters(m))),
                  "dropped": f"{nh} home and {nr} road team-seasons with every game censored"}
         rows += effect_rows("nba", "tobit_share" + tag, "share", names, fit["b"], fit["cov"], m, extra)
-        X, names = design(w, OUT_TERMS + STAR_TERMS + BASE + ["otherVenue"], month)
+        X, names = design(w, covars + ["otherVenue"], month)
         fit = lib.ols_fit(np.log(w["attendance"].to_numpy().astype(float)), X, clusters(w))
         extra = {"n": fit["n"], "censored": None, "clusters": len(set(clusters(w))), "dropped": ""}
         rows += effect_rows("wnba", "ols_log_attendance" + tag, "percent", names, fit["b"], fit["cov"], w, extra)

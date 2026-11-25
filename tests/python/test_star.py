@@ -135,3 +135,24 @@ def test_nested_dummies_drop_one_level_per_season(lib):
     assert names == ["r_12", "r_13", "r_22"]
     assert X.tolist() == [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 0], [0, 0, 1]]
     assert np.linalg.matrix_rank(np.column_stack([np.ones(5), X])) == 4
+
+
+def resp(utc, zone, state=""):
+    return {"boxScoreSummary": {"gameTimeUTC": utc, "arena": {"arenaTimezone": zone, "arenaState": state}}}
+
+
+def test_local_hour_zones_and_daylight_saving(lib):
+    assert lib.local_hour(resp("2024-07-10T02:00:00Z", "Mountain", "AZ")) == 19   # Phoenix keeps no DST
+    assert lib.local_hour(resp("2024-07-10T02:00:00Z", "Mountain", "CO")) == 20
+    assert lib.local_hour(resp("2024-01-10T00:30:00Z", "Eastern")) == 19
+    assert lib.local_hour(resp("2024-07-14T19:00:00Z", "Pacific")) == 12
+    assert lib.local_hour(resp("2024-01-11T20:00:00Z", "")) is None             # a game abroad
+    assert lib.local_hour({"boxScoreSummary": None}) is None
+
+
+def test_home_games_left(lib):
+    g = pl.DataFrame({"gameId": ["a", "b", "c", "d", "e"], "league": ["wnba"] * 5, "season": [2024] * 5,
+                      "gameDate": ["2024-06-01", "2024-06-03", "2024-06-02", "2024-06-04", "2024-06-05"],
+                      "homeTeamId": [1, 1, 1, 2, 1], "neutral": [False, False, False, False, True]})
+    left = dict(lib.home_games_left(g).iter_rows())
+    assert left == {"a": 2, "c": 1, "b": 0, "d": 0}   # e is neutral

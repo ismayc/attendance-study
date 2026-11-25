@@ -100,3 +100,25 @@ test_that("nested dummies drop one level per season", {
   expect_equal(unname(D), rbind(c(0, 0, 0), c(1, 0, 0), c(0, 1, 0), c(0, 0, 0), c(0, 0, 1)))
   expect_equal(qr(cbind(1, D))$rank, 4)
 })
+
+resp <- function(utc, zone, state = "") {
+  list(boxScoreSummary = list(gameTimeUTC = utc, arena = list(arenaTimezone = zone, arenaState = state)))
+}
+
+test_that("local hour: zones and daylight saving", {
+  expect_equal(local_hour(resp("2024-07-10T02:00:00Z", "Mountain", "AZ")), 19L)
+  expect_equal(local_hour(resp("2024-07-10T02:00:00Z", "Mountain", "CO")), 20L)
+  expect_equal(local_hour(resp("2024-01-10T00:30:00Z", "Eastern")), 19L)
+  expect_equal(local_hour(resp("2024-07-14T19:00:00Z", "Pacific")), 12L)
+  expect_true(is.na(local_hour(resp("2024-01-11T20:00:00Z", ""))))
+  expect_true(is.na(local_hour(list(boxScoreSummary = NULL))))
+})
+
+test_that("home games left", {
+  g <- tibble::tibble(gameId = c("a", "b", "c", "d", "e"), league = "wnba", season = 2024L,
+                      gameDate = c("2024-06-01", "2024-06-03", "2024-06-02", "2024-06-04", "2024-06-05"),
+                      homeTeamId = c(1, 1, 1, 2, 1), neutral = c(FALSE, FALSE, FALSE, FALSE, TRUE))
+  left <- home_games_left(g)
+  expect_equal(setNames(left$homeGamesLeft, left$gameId)[c("a", "c", "b", "d")], c(a = 2L, c = 1L, b = 0L, d = 0L))
+  expect_false("e" %in% left$gameId)
+})

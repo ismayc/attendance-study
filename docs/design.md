@@ -220,7 +220,17 @@ Star absence (part 3, first step; plan approved November 25, 2026):
       day dummies, and **month dummies** (added after the first fit,
       Chester, November 25, 2026: absences and sellouts both rise from
       November to April, and without month an absent NBA star seemed to add
-      fans; the no-month fit stays in the table as the evidence). Road
+      fans; the no-month fit stays in the table as the evidence), and
+      **three calendar terms** (added after the WNBA check, Chester,
+      November 25, 2026): a day game (local start before 3 pm, from V3
+      `gameTimeUTC` and `arenaTimezone`, `lib.local_hour`), the home team's
+      final home game, and its last three home games
+      (`lib.home_games_left`). Why: WNBA day games draw about +28% and the
+      final home game about +17%, and stars out for the season miss these
+      games more often, so without them a known WNBA home absence seemed to
+      add 7.6% to the crowd. Sensitivity rows: month only (`_month_only`)
+      and neither (`_no_month`). A game with no local start hour (abroad,
+      no record) leaves; none is in a model sample. Road
       team-season dummies drop one base level per season
       (`lib.nested_dummies`), as each season's road dummies sum to its home
       dummies; one pooled fit per league (NBA Tobit on share in the

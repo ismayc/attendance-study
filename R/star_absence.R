@@ -11,6 +11,8 @@ source(file.path("R", "functions.R"))
 
 OUT_TERMS <- c("homeOutKnown", "homeOutSurprise", "roadOutKnown", "roadOutSurprise")
 STAR_TERMS <- c("homeStars", "roadStars")
+CAL_TERMS <- c("dayGame", "lastHome", "last3")
+VARIANTS <- list(list("", TRUE, TRUE), list("_month_only", TRUE, FALSE), list("_no_month", FALSE, FALSE))
 BASE <- c("winPctToDate", "fri", "sat", "sun")
 CONTRASTS <- list(c("homeKnownMinusSurprise", "homeOutKnown", "homeOutSurprise"),
                   c("roadKnownMinusSurprise", "roadOutKnown", "roadOutSurprise"))
@@ -24,6 +26,10 @@ pg <- bind_rows(lapply(names(STAR_SEASONS), function(lg)
   bind_rows(lapply(STAR_SEASONS[[lg]], function(s) player_games(read_events(lg, s))))))
 tg <- team_games(games, unique(pg$gameId))
 sg <- star_game_vars(pg, tg)
+sg$localHour <- vapply(sg$gameId, function(g) {
+  p <- summary_path(g)
+  if (file.exists(p)) local_hour(read_summary(p)) else NA_integer_
+}, integer(1), USE.NAMES = FALSE)
 counts <- sg |>
   inner_join(distinct(tg, gameId, league, season), by = "gameId") |>
   group_by(league, season) |>
@@ -46,8 +52,12 @@ in_star <- rep(FALSE, nrow(frame))
 for (lg in names(STAR_SEASONS)) in_star <- in_star | (frame$league == lg & frame$season %in% STAR_SEASONS[[lg]])
 frame <- frame[in_star, ] |>
   inner_join(sg, by = "gameId") |>
+  filter(!is.na(localHour)) |>
+  inner_join(home_games_left(games), by = "gameId") |>
   mutate(homeTeamSeason = homeTeamId * 10000 + season, roadTeamSeason = roadTeamId * 10000 + season,
-         month = as.integer(format(as.Date(gameDate), "%m")))
+         month = as.integer(format(as.Date(gameDate), "%m")),
+         dayGame = as.integer(localHour < DAY_GAME_HOUR), lastHome = as.integer(homeGamesLeft == 0L),
+         last3 = as.integer(homeGamesLeft <= 2L))
 
 clusters <- function(d) paste(format(d$homeTeamId, scientific = FALSE), d$season, sep = "-")
 
@@ -80,7 +90,7 @@ effect_rows <- function(lg, model, scale, X, b, cov, m, extra) {
     tibble::tibble(league = lg, model = model, term = term, scale = scale, estimate = v[1], se = se,
                    lo = v[2], hi = v[3], !!!extra, events = events)
   }
-  out <- lapply(c(OUT_TERMS, STAR_TERMS), function(t) {
+  out <- lapply(c(OUT_TERMS, STAR_TERMS, intersect(CAL_TERMS, colnames(X))), function(t) {
     j <- match(t, colnames(X)); row(t, b[j], sqrt(cov[j, j]), as.integer(sum(m[[t]])))
   })
   out <- c(out, lapply(CONTRASTS, function(cc) {
@@ -95,15 +105,16 @@ dc <- drop_censored(d)
 m <- dc$d
 w <- frame |> filter(league == "wnba")
 eff <- list()
-for (month in c(TRUE, FALSE)) {
-  tag <- if (month) "" else "_no_month"
-  X <- design(m, c(OUT_TERMS, STAR_TERMS, BASE), month)
+for (v in VARIANTS) {
+  tag <- v[[1]]; month <- v[[2]]
+  covars <- c(OUT_TERMS, STAR_TERMS, BASE, if (v[[3]]) CAL_TERMS)
+  X <- design(m, covars, month)
   fit <- tobit_fit(pmin(m$share, 1), m$censored, X, clusters(m))
   eff[[length(eff) + 1]] <- effect_rows(
     "nba", paste0("tobit_share", tag), "share", X, fit$b, fit$cov, m,
     list(n = fit$n, censored = fit$censored, clusters = length(unique(clusters(m))),
          dropped = sprintf("%d home and %d road team-seasons with every game censored", dc$nh, dc$nr)))
-  X <- design(w, c(OUT_TERMS, STAR_TERMS, BASE, "otherVenue"), month)
+  X <- design(w, c(covars, "otherVenue"), month)
   fit <- ols_fit(log(w$attendance), X, clusters(w))
   eff[[length(eff) + 1]] <- effect_rows(
     "wnba", paste0("ols_log_attendance", tag), "percent", X, fit$b, fit$cov, w,
