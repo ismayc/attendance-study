@@ -1,0 +1,146 @@
+# Does winning fill the arena, and what else does?
+
+Winning sells tickets, the saying goes. This study measures how much, in
+the NBA and the WNBA, and what else moves a game's crowd: the visiting
+team, a star's absence, the day and the date, a playoff race, and a new
+arena. It covers 55,602 regular-season games, every NBA season from
+1983-84 to 2025-26 and every WNBA season from 1997 to 2026, 53,992 of
+them with an attendance count. The short answer: winning fills seats, last
+season's record matters about as much as this season's (more, in the
+WNBA), a few visiting
+teams fill other teams' arenas, and a playoff race adds nothing beyond
+the record that made it.
+
+## How a sold-out arena hides demand
+
+A sellout tells you demand was at least the size of the building, not how
+far past it demand went. A team that sells every seat at 40-42 and at
+60-22 looks equally popular in the attendance column. So the NBA models
+treat a sellout as a floor, not a value: they estimate the share of
+capacity a game would have drawn with unlimited seats (a censored
+regression, the Tobit model). Effects are in points of capacity, so +3
+means demand rose by 3% of the arena's seats.
+
+No public source gives an arena's capacity by season, so the study
+derives it from the data: a team that sells out reports the same number
+again and again, and that repeated number is the capacity. Seasons where
+no number repeats give only a lower bound and stay out of the share
+models. WNBA capacities are mostly unknown before 2022, and teams curtain
+off seats by season, so the WNBA models use the log of attendance and
+report effects in percent instead.
+
+Every estimate has a 95% interval that allows for games of the same team
+and season to move together. Every table is computed twice, in Python and
+in R, and the two agree on every cell.
+
+## Winning fills seats, and last season counts too
+
+In the NBA, each +10 points of win percentage this season (a .500 team
+playing .600 ball) adds 3.2 points of capacity (2.7 to 3.8). Last season's record adds almost as much: 2.9
+points (2.3 to 3.6) per +10 points. One reading: fans buy on reputation
+as well as form, and many tickets sell before a season's record exists.
+
+In sellouts, for a team whose record last season was .500: the model
+gives a 29% chance of a sellout at a .200 record, 51% at .500, and 73%
+at .800. The day of the week matters more than a modest change in record: a
+Saturday game adds 9.6 points over a Monday to Thursday game.
+
+In the WNBA the order flips. Each +10 points of this season's record adds
+2.3% to attendance (0.9 to 3.8), and +10 points of last season's record
+adds 4.3% (2.2 to 6.4). Why the WNBA differs is not tested here.
+
+### The effect shrank, and so did the spread
+
+The NBA effect of this season's record fell by more than half across
+three eras: +4.9 points per +10 in 1983-84 to 1994-95, +3.3 in 1995-96
+to 2008-09, and +2.2 from 2009-10 on. The fall from the first era to the
+last is 2.7 points (1.4 to 4.0).
+
+But the spread of demand fell with it. The typical game-to-game swing in
+demand that the model does not explain went from 19.9 points of capacity
+to 14.0 and then 11.3. Measured against that spread, the effect of
+winning is about the same in every era: 0.25, 0.24, and 0.20 of a
+typical swing per +10 points. NBA crowds have become steadier, and
+winning moves a steadier crowd less in raw seats.
+
+One candidate for the steadier crowds is the arena boom of the 1990s.
+The 13 teams that moved into a new arena from 1994 to 1999 saw their
+spread fall from 18.8 to 14.6 points, while 4 teams that stayed in one
+arena went from 15.7 to 16.3. The movers' spread fell about 25% more,
+but the interval for that difference (0.52 to 1.07 as a ratio) includes
+no difference at all, so the arena boom remains a candidate, not a
+finding. Season tickets and changes in how teams count attendance are the
+other candidates, and neither can be tested with this data.
+
+## The road draw: who fills other teams' arenas
+
+Some visitors sell tickets. With each home team's own pull and the day
+held fixed, the study measures how much demand each visiting team adds,
+season by season, against the league's average visitor.
+
+The list reads like a history of the league's stars. In the NBA:
+Magic's 1985-86 Lakers added 48.0 points of capacity on the road, Bird's
+1984-85 Celtics 45.8, and Jordan's 1992-93 Bulls 48.0. Jordan's return
+with the 2001-02 Wizards added 42.3 points (34.4 to 50.3). Some visitors sold
+out every road game, so the study can give only a floor for them: the 1995-96 Bulls at
+least 39.8 points.
+
+In the WNBA, the 2024 Indiana Fever, Caitlin Clark's first season, added
+89% to road attendance (29% to 178%), the largest WNBA draw in the
+study. Several home teams moved Fever games to larger arenas, and those moves count as part of the draw. The Fever still added
+54% in 2025 and 40% in 2026.
+
+A winning visitor helps too, but less than winning at home: each +10
+points of the visitor's record adds 1.74 points of NBA capacity (1.60 to
+1.89), about half the home team's own effect. In the WNBA the visitor's
+record adds 0.82% (0.39 to 1.24).
+
+## Stars, the calendar, and the rest
+
+**A star's absence costs a little, and only when fans know in advance.**
+Stars are each team's top scorers to date (from 1996-97 on in the NBA).
+An NBA home star out with notice costs about 1.0 point of capacity (0.3
+to 1.7), and a road star out with notice about the same, 1.0 (0.5 to
+1.5). A surprise absence has no clear effect, which fits: the tickets
+were already sold. A WNBA result on star absences is still under review
+and is not reported here.
+
+**The calendar matters more than the race.** The final home game of the
+season adds 4.1 points of NBA capacity and 16.7% of WNBA attendance. A
+WNBA day game draws 28.4% more than an evening game. A playoff race, by
+contrast, adds nothing beyond the record that put the team in it: the
+NBA home-race effect is -0.1 points (-1.5 to +1.4) and the WNBA effect
+is near zero (-4.9% to +5.1%).
+
+**A new NBA arena adds about 4 points of capacity** in its second and
+third seasons, compared with the same franchise's other seasons: 3.9
+points (0.1 to 7.7). The first season is similar but less certain, 3.8
+points (-1.8 to 9.4). Expansion teams and relocations happen too rarely
+in this period, 1 to 4 team-seasons per league in most cases, to give a
+reliable number, so the study describes them and does not estimate them.
+
+## Limits
+
+- Attendance is tickets distributed, not people in seats, and each team
+  and era counts it its own way.
+- Capacity is derived from repeated sellout numbers, not looked up. Team
+  and season effects absorb most differences in counting rules, but not
+  all of them.
+- Ticket prices are not in the data. A team that raises prices after a
+  good season trades seats for revenue, and this study sees only seats.
+- The pandemic seasons with capped or no crowds (NBA 2020-21, WNBA 2020
+  and 2021) are out, as is every game with no attendance count. The WNBA
+  has no attendance in 1997, 2002, and 2003.
+- These are observational estimates. A team that builds a new arena or
+  signs a star also differs in other ways, and the models hold fixed
+  only what the data record.
+
+## What a team can use from this
+
+- Last season's record carries about as much weight as this season's in
+  the NBA, and more in the WNBA. A team coming off a bad year starts the
+  next one behind, whatever its roster now looks like.
+- Promote the visitors and the dates that sell: the star teams, the
+  weekend, the final home game, and, in the WNBA, the day games.
+- A star's absence announced in advance costs about a point of capacity.
+  A playoff race brings no bump beyond what the winning already brought.

@@ -1,0 +1,10 @@
+# attendance-study docs/story.md: illustrations and model settings, not results
+40 @ team that sells every seat at  # illustration of two records (40-42 and 60-22), not data
+60 @ sells every seat at ## and at  # illustration of two records (40-42 and 60-22), not data
+3 @ are in points of capacity, so  # illustration of the unit (+3 points = 3% of seats)
+3% @ ity, so # means demand rose by  # illustration of the unit (+3 points = 3% of seats)
+10  # the step every record effect is reported per (+10 points of win percentage), docs/design.md decision 14
+.500  # record values chosen to read the model at (win_curve.csv grid; last season fixed at .500, findings nba-history-census)
+.600 @ this season (a .# team playing  # illustration of +10 points of record
+.200 @  a #% chance of a sellout at a  # record value chosen to read the model at (win_curve.csv grid)
+.800 @  .# record, #% at .# and #% at  # record value chosen to read the model at (win_curve.csv grid)
