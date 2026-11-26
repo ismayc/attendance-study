@@ -502,6 +502,72 @@ def tobit_fit(y: np.ndarray, cens: np.ndarray, X: np.ndarray, cluster: list[str]
             "censored": int(cens.sum())}
 
 
+def _tobit_het_parts(b: np.ndarray, g: np.ndarray, y: np.ndarray, cens: np.ndarray, c, X: np.ndarray,
+                     Z: np.ndarray):
+    """Log-likelihood, per-row scores, and Hessian in (b, g) of the
+    right-censored Tobit with sigma_i = exp(Z_i g): y* = X b + sigma_i e.
+    c is one censoring point or one per row."""
+    mu, s = X @ b, np.exp(Z @ g)
+    cc = np.broadcast_to(np.asarray(c, dtype=float), y.shape)
+    p, q = X.shape[1], Z.shape[1]
+    scores = np.zeros((len(y), p + q))
+    hess = np.zeros((p + q, p + q))
+    u = ~cens
+    z = (y[u] - mu[u]) / s[u]
+    Xu, Zu, su = X[u], Z[u], s[u]
+    ll = float(np.sum(-np.log(su) - 0.5 * np.log(2 * np.pi) - 0.5 * z ** 2))
+    scores[u, :p] = Xu * (z / su)[:, None]
+    scores[u, p:] = Zu * (z ** 2 - 1)[:, None]
+    hess[:p, :p] -= (Xu / su[:, None] ** 2).T @ Xu
+    hess[:p, p:] -= 2 * (Xu * (z / su)[:, None]).T @ Zu
+    hess[p:, p:] -= 2 * (Zu * (z ** 2)[:, None]).T @ Zu
+    a = (mu[cens] - cc[cens]) / s[cens]
+    lam = np.exp(log_ndtr_pdf(a) - special.log_ndtr(a))
+    w = lam * (a + lam)
+    Xc, Zc, sc = X[cens], Z[cens], s[cens]
+    ll += float(np.sum(special.log_ndtr(a)))
+    scores[cens, :p] = Xc * (lam / sc)[:, None]
+    scores[cens, p:] = Zc * (-lam * a)[:, None]
+    hess[:p, :p] -= (Xc * (w / sc ** 2)[:, None]).T @ Xc
+    hess[:p, p:] += (Xc * ((w * a - lam) / sc)[:, None]).T @ Zc
+    hess[p:, p:] -= (Zc * (w * a ** 2 - lam * a)[:, None]).T @ Zc
+    hess[p:, :p] = hess[:p, p:].T
+    return ll, scores, hess
+
+
+def tobit_het_fit(y: np.ndarray, cens: np.ndarray, X: np.ndarray, Z: np.ndarray, cluster: list[str], c=1.0) -> dict:
+    """Right-censored (at c, one value or one per row) Tobit with a sigma
+    equation, log sigma_i = Z_i g; the first column of Z is the intercept.
+    Newton steps on (b, g) from the tobit_fit solution, halved while the
+    log-likelihood falls. Returns b, g, the cluster-robust covariance of
+    (b, g), the log-likelihood, and the number of iterations."""
+    _require_finite(y, X)
+    _require_finite(y, Z)
+    start = tobit_fit(y, cens, X, cluster, c)
+    b = start["b"]
+    g = np.zeros(Z.shape[1])
+    g[0] = math.log(start["s"])
+    p = X.shape[1]
+    ll, scores, hess = _tobit_het_parts(b, g, y, cens, c, X, Z)
+    for it in range(1, 201):
+        step = -np.linalg.solve(hess, scores.sum(axis=0))
+        k = 1.0
+        while True:
+            nb, ng = b + k * step[:p], g + k * step[p:]
+            nll, nscores, nhess = _tobit_het_parts(nb, ng, y, cens, c, X, Z)
+            if nll >= ll - 1e-12 * abs(ll) or k < 1e-8:
+                break
+            k /= 2
+        b, g, ll, scores, hess = nb, ng, nll, nscores, nhess
+        theta = np.concatenate([b, g])
+        if np.max(np.abs(k * step)) < 1e-10 * (1 + np.max(np.abs(theta))):
+            break
+    else:
+        raise RuntimeError("tobit_het_fit did not converge in 200 Newton steps")
+    cov = cluster_cov(np.linalg.inv(-hess), scores, cluster)
+    return {"b": b, "g": g, "cov": cov, "ll": ll, "iterations": it, "n": len(y), "censored": int(cens.sum())}
+
+
 def wilson(k: int, n: int) -> tuple[float, float]:
     """Wilson score 95% interval for k successes in n trials."""
     p = k / n
@@ -903,6 +969,31 @@ def new_arenas(openings: pl.DataFrame) -> pl.DataFrame:
         if (datetime(s, m, d) - o).days <= NEW_ARENA_DAYS:
             rows.append((lg, t, s))
     return pl.DataFrame(rows, schema={"league": pl.Utf8, "teamId": pl.Int64, "firstSeason": pl.Int64}, orient="row")
+
+
+SIGMA_PRE, SIGMA_BOOM, SIGMA_POST = (1989, 1993), (1994, 1999), (2000, 2004)   # decision 19
+
+
+def arena_groups(openings: pl.DataFrame, presence: pl.DataFrame) -> pl.DataFrame:
+    """teamId, group ("mover" or "stayer") for decision 19, NBA only.
+    openings: the arena table; presence: league, season, teamId. A team
+    counts only with the same ID in every season SIGMA_PRE[0] to
+    SIGMA_POST[1]. Stayer: no table row in those seasons. Mover: exactly
+    one, counted by new_arenas, with first season in SIGMA_BOOM."""
+    lo, hi = SIGMA_PRE[0], SIGMA_POST[1]
+    o = openings.filter(pl.col("league") == "nba")
+    counted = {(t, s) for t, s in new_arenas(o).select("teamId", "firstSeason").iter_rows()}
+    seasons = (presence.filter((pl.col("league") == "nba") & pl.col("season").is_between(lo, hi))
+               .group_by("teamId").agg(pl.col("season").n_unique().alias("n")))
+    full = sorted(seasons.filter(pl.col("n") == hi - lo + 1)["teamId"].to_list())
+    rows = []
+    for t in full:
+        moves = [s for s in o.filter((pl.col("teamId") == t) & pl.col("firstSeason").is_between(lo, hi))["firstSeason"]]
+        if not moves:
+            rows.append((t, "stayer"))
+        elif len(moves) == 1 and (t, moves[0]) in counted and SIGMA_BOOM[0] <= moves[0] <= SIGMA_BOOM[1]:
+            rows.append((t, "mover"))
+    return pl.DataFrame(rows, schema={"teamId": pl.Int64, "group": pl.Utf8}, orient="row")
 
 
 def arena_vars(frame: pl.DataFrame, arenas: pl.DataFrame) -> pl.DataFrame:

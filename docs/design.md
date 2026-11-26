@@ -296,6 +296,45 @@ The other drivers (part 3; plan approved November 25, 2026):
       not reliable, so any term with fewer than 10 is reported as
       descriptive, with no interval claim.
 
+19. **The arena-boom test of the NBA sigma drop** (`python/12_sigma_arena.py`,
+    `R/sigma_arena.R`). Chester's four choices of November 25, 2026: extend
+    `reference/arena_openings.csv` back to 1984 (13 NBA rows, same Wikipedia
+    exception and revision-ID method); one Tobit with a sigma equation;
+    two scales; fixed windows. Written before any fit:
+    - **Sample:** the NBA share sample of part 1, repeat tier only (as in
+      `sigma-and-capacity-tier`), seasons 1989-93 (pre) and 2000-04 (post).
+      The boom seasons 1994-99 leave.
+    - **Movers:** one table row from 1989 to 2004, counted under the
+      decision 18 rule, with first season 1994 to 1999. **Stayers:** no
+      table row from 1989 to 2004. Both: the same team ID in every season
+      1989-2004. Every other team leaves (a counted or uncounted move in
+      the windows, such as Utah 1991 or Golden State's 1997 rebuild, or a
+      team not in the league throughout). The lists are printed before the
+      fit.
+    - **Model:** a right-censored Tobit with sigma_i = exp(Z_i g), Z =
+      intercept, post, mover, mover x post; the mean equation of the era
+      model (record terms, day of week, season and home franchise effects).
+      Home franchises with every game censored leave. Clusters: home
+      team-season. The test is the ratio exp(g for mover x post), with a
+      95% interval; the four cell sigmas get delta-method intervals.
+    - **Scales:** share of capacity (censored at 1) and attendance in
+      thousands (censored at the block's capacity). A drop for the movers
+      on share but not on attendance means the larger denominator; a drop
+      on both means steadier demand.
+    - Limit: the stayers are few franchises, so the clusters (team-seasons)
+      overstate the independent units; the lists are printed with the
+      result.
+    - **Amendment after the first fit (Chester, November 25, 2026).** The
+      first fit gave each franchise one effect over both windows, so a
+      team's change in demand level between the windows went into sigma
+      (Boston sold out 99% of games before and 27% after). The era model
+      that the sigma finding used is fit one era at a time, so the main
+      model now has a franchise effect per window (`franchise_window`),
+      with one base level per window (the full set is collinear with the
+      season dummies). The first model stays as a sensitivity row
+      (`franchise`). Chester chose this after seeing the first fit's
+      ratio (0.77 on share).
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:

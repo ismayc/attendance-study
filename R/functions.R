@@ -361,6 +361,66 @@ tobit_fit <- function(y, cens, X, cluster, c = 1) {
        n = length(y), censored = sum(cens))
 }
 
+# The right-censored Tobit with sigma_i = exp(Z_i g): log-likelihood,
+# per-row scores, and Hessian in (b, g).
+tobit_het_parts <- function(b, g, y, cens, c, X, Z) {
+  mu <- (X %*% b)[, 1]; s <- exp((Z %*% g)[, 1])
+  cc <- rep_len(c, length(y))
+  p <- ncol(X); q <- ncol(Z); jb <- seq_len(p); jg <- p + seq_len(q)
+  scores <- matrix(0, length(y), p + q)
+  hess <- matrix(0, p + q, p + q)
+  u <- !cens
+  z <- (y[u] - mu[u]) / s[u]
+  Xu <- X[u, , drop = FALSE]; Zu <- Z[u, , drop = FALSE]; su <- s[u]
+  ll <- sum(-log(su) - 0.5 * log(2 * pi) - 0.5 * z^2)
+  scores[u, jb] <- Xu * (z / su)
+  scores[u, jg] <- Zu * (z^2 - 1)
+  hess[jb, jb] <- hess[jb, jb] - crossprod(Xu / su^2, Xu)
+  hess[jb, jg] <- hess[jb, jg] - 2 * crossprod(Xu * (z / su), Zu)
+  hess[jg, jg] <- hess[jg, jg] - 2 * crossprod(Zu * z^2, Zu)
+  a <- (mu[cens] - cc[cens]) / s[cens]
+  lam <- exp(dnorm(a, log = TRUE) - pnorm(a, log.p = TRUE))
+  w <- lam * (a + lam)
+  Xc <- X[cens, , drop = FALSE]; Zc <- Z[cens, , drop = FALSE]; sc <- s[cens]
+  ll <- ll + sum(pnorm(a, log.p = TRUE))
+  scores[cens, jb] <- Xc * (lam / sc)
+  scores[cens, jg] <- Zc * (-lam * a)
+  hess[jb, jb] <- hess[jb, jb] - crossprod(Xc * (w / sc^2), Xc)
+  hess[jb, jg] <- hess[jb, jg] + crossprod(Xc * ((w * a - lam) / sc), Zc)
+  hess[jg, jg] <- hess[jg, jg] - crossprod(Zc * (w * a^2 - lam * a), Zc)
+  hess[jg, jb] <- t(hess[jb, jg])
+  list(ll = ll, scores = scores, hess = hess)
+}
+
+# The Tobit with a sigma equation, log sigma_i = Z_i g (Z's first column is
+# the intercept): Newton steps on (b, g) from the tobit_fit solution,
+# halved while the log-likelihood falls.
+tobit_het_fit <- function(y, cens, X, Z, cluster, c = 1) {
+  require_finite(y, X)
+  require_finite(y, Z)
+  start <- tobit_fit(y, cens, X, cluster, c)
+  b <- unname(start$b)
+  g <- c(log(start$s), rep(0, ncol(Z) - 1))
+  p <- ncol(X)
+  pt <- tobit_het_parts(b, g, y, cens, c, X, Z)
+  done <- FALSE
+  for (it in 1:200) {
+    step <- -solve(pt$hess, colSums(pt$scores))
+    k <- 1
+    repeat {
+      nb <- b + k * step[seq_len(p)]; ng <- g + k * step[-seq_len(p)]
+      np_ <- tobit_het_parts(nb, ng, y, cens, c, X, Z)
+      if (np_$ll >= pt$ll - 1e-12 * abs(pt$ll) || k < 1e-8) break
+      k <- k / 2
+    }
+    b <- nb; g <- ng; pt <- np_
+    if (max(abs(k * step)) < 1e-10 * (1 + max(abs(c(b, g))))) { done <- TRUE; break }
+  }
+  if (!done) stop("tobit_het_fit did not converge in 200 Newton steps")
+  list(b = b, g = g, cov = cluster_cov(solve(-pt$hess), pt$scores, cluster), ll = pt$ll, iterations = it,
+       n = length(y), censored = sum(cens))
+}
+
 # Wilson score 95% interval for k successes in n trials.
 wilson <- function(k, n) {
   p <- k / n
@@ -750,6 +810,28 @@ new_arenas <- function(openings) {
   keep <- as.numeric(start - o) <= NEW_ARENA_DAYS
   tibble::tibble(league = openings$league[keep], teamId = as.numeric(openings$teamId[keep]),
                  firstSeason = as.integer(openings$firstSeason[keep]))
+}
+
+SIGMA_PRE <- c(1989L, 1993L); SIGMA_BOOM <- c(1994L, 1999L); SIGMA_POST <- c(2000L, 2004L)
+
+# teamId, group ("mover" or "stayer") for decision 19, NBA only; see
+# python/lib.py arena_groups.
+arena_groups <- function(openings, presence) {
+  lo <- SIGMA_PRE[1]; hi <- SIGMA_POST[2]
+  o <- openings |> filter(league == "nba")
+  counted <- new_arenas(o)
+  key <- paste(counted$teamId, counted$firstSeason)
+  full <- presence |> filter(league == "nba", season >= lo, season <= hi) |> group_by(teamId) |>
+    summarise(n = n_distinct(season)) |> filter(n == hi - lo + 1) |> pull(teamId) |> sort()
+  rows <- lapply(full, function(t) {
+    moves <- o$firstSeason[o$teamId == t & o$firstSeason >= lo & o$firstSeason <= hi]
+    if (length(moves) == 0) return(tibble::tibble(teamId = t, group = "stayer"))
+    if (length(moves) == 1 && paste(t, moves) %in% key && moves >= SIGMA_BOOM[1] && moves <= SIGMA_BOOM[2])
+      return(tibble::tibble(teamId = t, group = "mover"))
+    NULL
+  })
+  out <- bind_rows(rows)
+  if (nrow(out) == 0) tibble::tibble(teamId = numeric(), group = character()) else out
 }
 
 arena_vars <- function(frame, arenas) {

@@ -73,10 +73,15 @@ $PY -I -W ignore python/10_standings.py --check | tail -1
 $PY -I -W ignore python/11_drivers.py --check | tail -1
 
 echo
+echo "=== the arena-boom sigma test (decision 19) reproduces ==="
+$PY -I -W ignore python/12_sigma_arena.py --check | tail -1
+
+echo
 echo "=== reconciliation: R vs Python, every table ==="
 Rscript R/attendance.R >/dev/null 2>&1
 Rscript R/win_model.R >/dev/null 2>&1
 Rscript R/road_draw.R >/dev/null 2>&1
 Rscript R/star_absence.R >/dev/null 2>&1
 Rscript R/drivers.R >/dev/null 2>&1
+Rscript R/sigma_arena.R >/dev/null 2>&1
 $PY -I -W ignore python/03_reconcile.py | tail -1
