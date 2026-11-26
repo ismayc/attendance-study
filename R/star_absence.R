@@ -12,7 +12,8 @@ source(file.path("R", "functions.R"))
 OUT_TERMS <- c("homeOutKnown", "homeOutSurprise", "roadOutKnown", "roadOutSurprise")
 STAR_TERMS <- c("homeStars", "roadStars")
 CAL_TERMS <- c("dayGame", "lastHome", "last3")
-VARIANTS <- list(list("", TRUE, TRUE), list("_month_only", TRUE, FALSE), list("_no_month", FALSE, FALSE))
+VARIANTS <- list(list("", TRUE, TRUE, FALSE), list("_month_only", TRUE, FALSE, FALSE),
+                 list("_no_month", FALSE, FALSE, FALSE), list("_team_trend", TRUE, TRUE, TRUE))
 BASE <- c("winPctToDate", "fri", "sat", "sun")
 CONTRASTS <- list(c("homeKnownMinusSurprise", "homeOutKnown", "homeOutSurprise"),
                   c("roadKnownMinusSurprise", "roadOutKnown", "roadOutSurprise"))
@@ -78,9 +79,15 @@ drop_censored <- function(d) {
   }
 }
 
-design <- function(d, covars, month) {
+design <- function(d, covars, month, trend = FALSE) {
   X <- dummy_design(d, covars, c(if (month) "month", "homeTeamSeason"))
-  cbind(X, nested_dummies(d, "roadTeamSeason", "season"))
+  X <- cbind(X, nested_dummies(d, "roadTeamSeason", "season"))
+  if (trend) {
+    X <- cbind(X, team_trend(d, "homeTeamSeason"))
+    r <- qr(X)$rank
+    if (r < ncol(X)) stop(sprintf("trend design rank %d of %d columns", r, ncol(X)))
+  }
+  X
 }
 
 effect_rows <- function(lg, model, scale, X, b, cov, m, extra) {
@@ -108,13 +115,17 @@ eff <- list()
 for (v in VARIANTS) {
   tag <- v[[1]]; month <- v[[2]]
   covars <- c(OUT_TERMS, STAR_TERMS, BASE, if (v[[3]]) CAL_TERMS)
-  X <- design(m, covars, month)
-  fit <- tobit_fit(pmin(m$share, 1), m$censored, X, clusters(m))
-  eff[[length(eff) + 1]] <- effect_rows(
-    "nba", paste0("tobit_share", tag), "share", X, fit$b, fit$cov, m,
-    list(n = fit$n, censored = fit$censored, clusters = length(unique(clusters(m))),
-         dropped = sprintf("%d home and %d road team-seasons with every game censored", dc$nh, dc$nr)))
-  X <- design(w, c(covars, "otherVenue"), month)
+  # The trend variant is WNBA only (no finite NBA Tobit maximum with a
+  # slope per team-season; see python/09_star_absence.py).
+  if (!v[[4]]) {
+    X <- design(m, covars, month, v[[4]])
+    fit <- tobit_fit(pmin(m$share, 1), m$censored, X, clusters(m))
+    eff[[length(eff) + 1]] <- effect_rows(
+      "nba", paste0("tobit_share", tag), "share", X, fit$b, fit$cov, m,
+      list(n = fit$n, censored = fit$censored, clusters = length(unique(clusters(m))),
+           dropped = sprintf("%d home and %d road team-seasons with every game censored", dc$nh, dc$nr)))
+  }
+  X <- design(w, c(covars, "otherVenue"), month, v[[4]])
   fit <- ols_fit(log(w$attendance), X, clusters(w))
   eff[[length(eff) + 1]] <- effect_rows(
     "wnba", paste0("ols_log_attendance", tag), "percent", X, fit$b, fit$cov, w,

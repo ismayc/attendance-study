@@ -22,9 +22,11 @@ dummies (Chester, November 25, 2026: star absences and sellouts both rise
 from November to April, so without month an absent star seems to add
 fans), and three calendar terms (Chester, the same day, after the WNBA
 check): a day game (local start before 3 pm), the home team's final home
-game, and its last three home games. Two sensitivity fits sit beside each
-main model: month dummies only (model name ending _month_only) and neither
-(_no_month). A game with no local start hour (abroad, no record) leaves.
+game, and its last three home games. Three sensitivity fits sit beside each
+main model: month dummies only (model name ending _month_only), neither
+(_no_month), and the main model plus one time slope per home team-season
+(_team_trend, WNBA only; Chester, November 26, 2026, after the WNBA check
+found attendance already high before season-ending star absences). A game with no local start hour (abroad, no record) leaves.
 Units: NBA
 in share of capacity (0.01 is one point), WNBA in percent; se on the
 model's linear scale. Clusters: home team-season. R/star_absence.R writes
@@ -49,7 +51,8 @@ VENUES = lib.ROOT / "reference" / "venue_capacity.csv"
 OUT_TERMS = ["homeOutKnown", "homeOutSurprise", "roadOutKnown", "roadOutSurprise"]
 STAR_TERMS = ["homeStars", "roadStars"]
 CAL_TERMS = ["dayGame", "lastHome", "last3"]
-VARIANTS = [("", True, True), ("_month_only", True, False), ("_no_month", False, False)]
+VARIANTS = [("", True, True, False), ("_month_only", True, False, False), ("_no_month", False, False, False),
+            ("_team_trend", True, True, True)]
 BASE = ["winPctToDate", "fri", "sat", "sun"]
 CONTRASTS = [("homeKnownMinusSurprise", "homeOutKnown", "homeOutSurprise"),
              ("roadKnownMinusSurprise", "roadOutKnown", "roadOutSurprise")]
@@ -113,13 +116,20 @@ def drop_censored(d: pl.DataFrame) -> tuple[pl.DataFrame, int, int]:
             return d, nh, nr
 
 
-def design(d: pl.DataFrame, covars: list[str], month: bool) -> tuple[np.ndarray, list[str]]:
+def design(d: pl.DataFrame, covars: list[str], month: bool, trend: bool = False) -> tuple[np.ndarray, list[str]]:
     """Intercept, covars, month dummies (if month), home team-season
-    dummies, and road team-season dummies with one base level per season
-    (lib.nested_dummies)."""
+    dummies, road team-season dummies with one base level per season
+    (lib.nested_dummies), and (if trend) one time slope per home
+    team-season (lib.team_trend). A trend design must be full rank."""
     X, names = lib.dummy_design(d, covars, (["month"] if month else []) + ["homeTeamSeason"])
     R, rnames = lib.nested_dummies(d, "roadTeamSeason", "season")
-    return np.column_stack([X, R]), names + rnames
+    X, names = np.column_stack([X, R]), names + rnames
+    if trend:
+        T, tnames = lib.team_trend(d, "homeTeamSeason")
+        X, names = np.column_stack([X, T]), names + tnames
+        if np.linalg.matrix_rank(X) < X.shape[1]:
+            raise SystemExit(f"trend design rank {np.linalg.matrix_rank(X)} of {X.shape[1]} columns")
+    return X, names
 
 
 def effect_rows(league, model, scale, names, b, cov, m, extra) -> list[dict]:
@@ -145,14 +155,19 @@ def star_absence(frame: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
     m, nh, nr = drop_censored(d)
     w = frame.filter(pl.col("league") == "wnba")
     rows = []
-    for tag, month, cal in VARIANTS:
+    for tag, month, cal, trend in VARIANTS:
         covars = OUT_TERMS + STAR_TERMS + BASE + (CAL_TERMS if cal else [])
-        X, names = design(m, covars, month)
-        fit = lib.tobit_fit(np.minimum(m["share"].to_numpy(), 1.0), m["censored"].to_numpy(), X, clusters(m))
-        extra = {"n": fit["n"], "censored": fit["censored"], "clusters": len(set(clusters(m))),
-                 "dropped": f"{nh} home and {nr} road team-seasons with every game censored"}
-        rows += effect_rows("nba", "tobit_share" + tag, "share", names, fit["b"], fit["cov"], m, extra)
-        X, names = design(w, covars + ["otherVenue"], month)
+        # The trend variant is WNBA only: in 7 NBA home team-seasons every
+        # game before a date is uncensored and every game after it censored
+        # (or the reverse), so a team-season slope has no finite Tobit
+        # maximum (tobit_fit stops at 200 steps; checked November 26, 2026).
+        if not trend:
+            X, names = design(m, covars, month, trend)
+            fit = lib.tobit_fit(np.minimum(m["share"].to_numpy(), 1.0), m["censored"].to_numpy(), X, clusters(m))
+            extra = {"n": fit["n"], "censored": fit["censored"], "clusters": len(set(clusters(m))),
+                     "dropped": f"{nh} home and {nr} road team-seasons with every game censored"}
+            rows += effect_rows("nba", "tobit_share" + tag, "share", names, fit["b"], fit["cov"], m, extra)
+        X, names = design(w, covars + ["otherVenue"], month, trend)
         fit = lib.ols_fit(np.log(w["attendance"].to_numpy().astype(float)), X, clusters(w))
         extra = {"n": fit["n"], "censored": None, "clusters": len(set(clusters(w))), "dropped": ""}
         rows += effect_rows("wnba", "ols_log_attendance" + tag, "percent", names, fit["b"], fit["cov"], w, extra)

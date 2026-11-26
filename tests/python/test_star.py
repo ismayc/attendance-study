@@ -137,6 +137,16 @@ def test_nested_dummies_drop_one_level_per_season(lib):
     assert np.linalg.matrix_rank(np.column_stack([np.ones(5), X])) == 4
 
 
+def test_team_trend_one_slope_per_unit(lib):
+    f = pl.DataFrame({"league": ["wnba"] * 4 + ["nba"], "season": [2024, 2024, 2024, 2025, 2024],
+                      "gameDate": ["2024-05-15", "2024-06-14", "2024-07-14", "2025-05-20", "2024-10-22"],
+                      "u": [1, 2, 1, 3, 4]})
+    X, names = lib.team_trend(f, "u")
+    assert names == ["trend_1", "trend_2", "trend_3", "trend_4"]
+    # each league-season starts at 0; 30 days is 1; zero off the unit's rows
+    assert X.tolist() == [[0, 0, 0, 0], [0, 1, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+
+
 def resp(utc, zone, state=""):
     return {"boxScoreSummary": {"gameTimeUTC": utc, "arena": {"arenaTimezone": zone, "arenaState": state}}}
 

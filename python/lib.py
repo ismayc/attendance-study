@@ -1069,6 +1069,23 @@ def home_games_left(games: pl.DataFrame) -> pl.DataFrame:
             .select("gameId", "homeGamesLeft"))
 
 
+def team_trend(frame: pl.DataFrame, unit: str) -> tuple[np.ndarray, list[str]]:
+    """One column per level of unit (every level, no base): months (30
+    days) since the first game date of the row's league-season, on the
+    unit's rows, else 0. Named trend_level. Why: in the WNBA, attendance
+    rises late in some team-seasons faster than the league's month
+    dummies allow, and a star's season-ending absence falls in that
+    stretch (the star-absence check of November 26, 2026). With unit
+    dummies already in the design, these give each unit its own slope."""
+    d = frame.select(pl.col("gameDate").cast(pl.Utf8).str.to_date(), "league", "season", unit)
+    t = ((d["gameDate"] - d.select(pl.col("gameDate").min().over("league", "season"))["gameDate"])
+         .dt.total_days().cast(pl.Float64) / 30.0).to_numpy()
+    v = frame[unit].to_numpy()
+    levs = sorted(set(v.tolist()))
+    cols = [np.where(v == lev, t, 0.0) for lev in levs]
+    return np.column_stack(cols) if cols else np.zeros((frame.height, 0)), [f"trend_{lev}" for lev in levs]
+
+
 def nested_dummies(frame: pl.DataFrame, var: str, within: str) -> tuple[np.ndarray, list[str]]:
     """One 0/1 column per level of var, except the smallest level inside
     each value of within, named var_level. Why: with home team-season and

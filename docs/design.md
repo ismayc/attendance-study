@@ -241,6 +241,18 @@ Star absence (part 3, first step; plan approved November 25, 2026):
       Wilson intervals.
     - Games with no archive events (17 at the end of NBA 2012-13, one WNBA
       1998 game) leave the star sample.
+    - **Amendment, November 26, 2026 (Chester, option 1 after the WNBA
+      check, `docs/findings/star-absence.md`):** a fourth sensitivity row,
+      `_team_trend`, adds one time slope per home team-season
+      (`lib.team_trend`: months since the league-season's first game) to
+      the main model, WNBA only. Why: attendance was already high in the
+      home games just before a star's season-ending absence, so the known
+      WNBA home term picks up each team's own late-season rise. Why WNBA
+      only: in 7 NBA home team-seasons the games before a date are all
+      uncensored and the games after it all censored (or the reverse), so
+      a team-season slope has no finite Tobit maximum. The WNBA absence
+      terms are reported with this row beside the main one: no clear effect
+      once each team's timing is controlled.
 
 The other drivers (part 3; plan approved November 25, 2026):
 

@@ -101,6 +101,15 @@ test_that("nested dummies drop one level per season", {
   expect_equal(qr(cbind(1, D))$rank, 4)
 })
 
+test_that("team trend: one slope per unit", {
+  f <- tibble::tibble(league = c(rep("wnba", 4), "nba"), season = c(2024, 2024, 2024, 2025, 2024),
+                      gameDate = c("2024-05-15", "2024-06-14", "2024-07-14", "2025-05-20", "2024-10-22"),
+                      u = c(1, 2, 1, 3, 4))
+  D <- team_trend(f, "u")
+  expect_equal(colnames(D), c("trend_1", "trend_2", "trend_3", "trend_4"))
+  expect_equal(unname(D), rbind(c(0, 0, 0, 0), c(0, 1, 0, 0), c(2, 0, 0, 0), c(0, 0, 0, 0), c(0, 0, 0, 0)))
+})
+
 resp <- function(utc, zone, state = "") {
   list(boxScoreSummary = list(gameTimeUTC = utc, arena = list(arenaTimezone = zone, arenaState = state)))
 }

@@ -1006,6 +1006,66 @@
    "abs": true
   },
   {
+   "token": "4.6%",
+   "sign": "",
+   "before": "absence at first seemed to add",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "term": "homeOutKnown"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "3.4%",
+   "sign": "",
+   "before": "on in the model, the effect is",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance_team_trend",
+    "term": "homeOutKnown"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.8%",
+   "sign": "-",
+   "before": "ct is #% with an interval from",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance_team_trend",
+    "term": "homeOutKnown"
+   },
+   "column": "lo",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "7.7%",
+   "sign": "+",
+   "before": "#% with an interval from #% to",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance_team_trend",
+    "term": "homeOutKnown"
+   },
+   "column": "hi",
+   "scale": 1,
+   "abs": false
+  },
+  {
    "token": "4.1",
    "sign": "",
    "before": "l home game of the season adds",

@@ -693,6 +693,19 @@ star_game_vars <- function(pg, tg) {
 
 # One 0/1 column per level of var except the smallest inside each value of
 # within (see python/lib.py nested_dummies).
+# One column per level of unit: months since the league-season's first
+# game date on the unit's rows, else 0 (see python/lib.py team_trend).
+team_trend <- function(frame, unit) {
+  d <- as.Date(as.character(frame$gameDate))
+  first <- ave(as.numeric(d), frame$league, frame$season, FUN = min)
+  t <- (as.numeric(d) - first) / 30
+  x <- frame[[unit]]
+  levs <- sort(unique(x))
+  D <- matrix(vapply(levs, function(l) ifelse(x == l, t, 0), numeric(length(x))), nrow = length(x))
+  colnames(D) <- paste0("trend_", format(levs, scientific = FALSE, trim = TRUE))
+  D
+}
+
 nested_dummies <- function(frame, var, within) {
   p <- distinct(tibble::tibble(w = frame[[within]], v = frame[[var]])) |> arrange(w, v)
   keep <- sort(p$v[duplicated(p$w)])

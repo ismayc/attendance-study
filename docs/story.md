@@ -102,8 +102,11 @@ Stars are each team's top scorers to date (from 1996-97 on in the NBA).
 An NBA home star out with notice costs about 1.0 point of capacity (0.3
 to 1.7), and a road star out with notice about the same, 1.0 (0.5 to
 1.5). A surprise absence has no clear effect, which fits: the tickets
-were already sold. A WNBA result on star absences is still under review
-and is not reported here.
+were already sold. In the WNBA, a known home star absence at first
+seemed to add 4.6% to attendance, but crowds were already high in the
+games just before the star sat, late in the season. With each team's own
+trend through the season in the model, the effect is 3.4% with an
+interval from -0.8% to +7.7%: no clear effect.
 
 **The calendar matters more than the race.** The final home game of the
 season adds 4.1 points of NBA capacity and 16.7% of WNBA attendance. A

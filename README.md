@@ -14,5 +14,5 @@ licenses: `DATA_SOURCES.md`. Private repo; not yet on the family hub.
 The client summary of parts 1 to 3 is `docs/story.md`. Every number in it
 is bound to one cell of a committed table in `output/`
 (`number_checks/`, checked by the family's `verify_numbers.py --check`).
-The WNBA star-absence terms are left out until the open result in
-`docs/findings/star-absence.md` is explained.
+The WNBA star-absence terms are reported with the per-team-season trend
+row beside them (`docs/findings/star-absence.md`).
