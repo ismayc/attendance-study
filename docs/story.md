@@ -91,7 +91,7 @@ with the 2001-02 Wizards added 42.3 points (34.4 to 50.3). Some visitors sold
 out every road game, so the study can give only a floor for them: the 1995-96 Bulls at
 least 39.8 points.
 
-{{fig:fig3_road_draw_py|The visiting team that added the most demand in each NBA season, in points of capacity over the average visitor. The peaks are the league's star eras; the spread of all draws narrows over time, as the spread of demand does. Hover for the team; "at least" marks a team that sold out every road game.}}
+{{fig:fig3_road_draw_py|The visiting team that added the most demand in each NBA season, in points of capacity over the average visitor. The orange points, left to right, are Bird's 1984-85 Celtics, Magic's 1985-86 Lakers, Jordan's 1992-93 Bulls and 2001-02 Wizards, LeBron's 2008-09 Cavaliers, Curry's 2016-17 Warriors, and LeBron's 2018-19 Lakers. The peaks fall as the spread of demand narrows. Hover for each season's team; "at least" marks a team that sold out every road game.}}
 
 In the WNBA, the 2024 Indiana Fever, Caitlin Clark's first season, added
 89% to road attendance (29% to 178%), the largest WNBA draw in the

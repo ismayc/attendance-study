@@ -4,7 +4,11 @@ only. Every number drawn, titled, or annotated is read from output/ here.
 Plotly originals go to figures/; the family's report_builder.py swaps in
 the famplot engine at publish time, so only what famplot draws is used
 (scatter markers and lines, toself bands, text annotations without
-arrows). Intervals are drawn as short line traces, not error bars.
+arrows). Intervals are drawn as short line traces, not error bars. No
+label may sit on a data mark or on other text (the global rule of
+November 26, 2026): check the built page with
+~/.claude/scripts/check_label_overlap.py docs/index.html (run in
+Chester's shell; the sandbox blocks headless Chrome).
 
 Figures:
   fig1_sellout_curve_py  NBA chance of a sellout against this season's
@@ -33,8 +37,10 @@ import lib  # noqa: E402
 OUT = lib.ROOT / "output"
 FIG = lib.ROOT / "figures"
 BLUE, ORANGE, GREY, INK2 = "#2a78d6", "#eb6834", "#898781", "#52514e"
-ERAS = {"1983-1994": ("1983-84 to 1994-95", 1989), "1995-2008": ("1995-96 to 2008-09", 2002),
-        "2009-2025": ("2009-10 to 2025-26", 2017)}
+# era key -> (hover label, short tick label, middle season). Short ticks:
+# the long ones overlapped each other at 390px (check_label_overlap.py).
+ERAS = {"1983-1994": ("1983-84 to 1994-95", "1983-94", 1989), "1995-2008": ("1995-96 to 2008-09", "1995-08", 2002),
+        "2009-2025": ("2009-10 to 2025-26", "2009-25", 2017)}
 # Road draws named in fig3: (season start year, team) -> label. The labels
 # are names only; every value comes from road_draw.csv.
 NAMED = {(1984, "BOS"): "Bird's Celtics", (1985, "LAL"): "Magic's Lakers", (1992, "CHI"): "Jordan's Bulls",
@@ -47,8 +53,8 @@ def layout(title: str, xtitle: str, ytitle: str, height: int = 420) -> dict:
                 margin=dict(l=70, r=30, t=60, b=60), legend=dict(orientation="h", y=-0.2), showlegend=True)
 
 
-def note(f: go.Figure, x, y, text: str, color: str = INK2, xanchor: str = "left", yshift: int = 0) -> None:
-    f.add_annotation(x=x, y=y, text=text, showarrow=False, xanchor=xanchor, yanchor="middle", yshift=yshift,
+def note(f: go.Figure, x, y, text: str, color: str = INK2, xanchor: str = "left", xshift: int = 0) -> None:
+    f.add_annotation(x=x, y=y, text=text, showarrow=False, xanchor=xanchor, yanchor="middle", xshift=xshift,
                      font=dict(color=color, size=12))
 
 
@@ -66,9 +72,6 @@ def fig1() -> go.Figure:
     f.add_trace(go.Scatter(x=x, y=[100 * v for v in c["pSellout"].to_list()], mode="lines+markers",
                            line=dict(color=BLUE, width=3), name="Chance of a sellout",
                            hovertemplate="record %{x:.3f}: %{y:.0f}%<extra></extra>"))
-    for wp in (0.2, 0.5, 0.8):
-        p = c.filter(pl.col("winPct") == wp)["pSellout"][0]
-        note(f, wp, 100 * p, f"{100 * p:.0f}%", xanchor="left" if wp < 0.8 else "right", yshift=14)
     f.update_layout(**layout("NBA: chance of a sellout by this season's record",
                              "Win percentage this season (last season .500)", "Chance of a sellout (%)"))
     f.update_xaxes(tickformat=".3f")
@@ -78,7 +81,8 @@ def fig1() -> go.Figure:
 def fig2() -> go.Figure:
     e = pl.read_csv(OUT / "win_model_era.csv")
     f = go.Figure()
-    for era, (label, mid) in ERAS.items():
+    top = 0.0
+    for era, (label, _, mid) in ERAS.items():
         r = e.filter((pl.col("era") == era) & (pl.col("term") == "winPctToDate")).row(0, named=True)
         s = e.filter((pl.col("era") == era) & (pl.col("term") == "sigma"))["estimate"][0]
         f.add_trace(go.Scatter(x=[mid, mid], y=[100 * r["lo"], 100 * r["hi"]], mode="lines",
@@ -86,13 +90,18 @@ def fig2() -> go.Figure:
         f.add_trace(go.Scatter(x=[mid], y=[100 * r["estimate"]], mode="markers", marker=dict(color=BLUE, size=12),
                                name=label, showlegend=False,
                                hovertemplate=f"{label}: %{{y:+.1f}} points<extra></extra>"))
-        note(f, mid, 100 * r["estimate"], f"+{100 * r['estimate']:.1f} (sigma {100 * s:.1f})", yshift=0)
+        # Two short lines centered above the interval's top: a label beside
+        # the point ran into the next era's line at 390px.
+        f.add_annotation(x=mid, y=100 * r["hi"], text=f"+{100 * r['estimate']:.1f}<br>sigma {100 * s:.1f}",
+                         showarrow=False, xanchor="center", yanchor="bottom", yshift=8,
+                         font=dict(color=INK2, size=12))
+        top = max(top, 100 * r["hi"])
     f.update_layout(**layout("NBA: effect of +10 points of this season's record, by era",
-                             "Era (middle season)", "Points of capacity per +10 points"))
+                             "Era (seasons by start year)", "Points of capacity per +10 points"))
     f.update_layout(showlegend=False)
-    f.update_xaxes(tickvals=[m for _, m in ERAS.values()], ticktext=[lab for lab, _ in ERAS.values()],
-                   range=[1984, 2024])
-    f.update_yaxes(rangemode="tozero")
+    f.update_xaxes(tickvals=[m for _, _, m in ERAS.values()], ticktext=[t for _, t, _ in ERAS.values()],
+                   range=[1982, 2024])
+    f.update_yaxes(range=[0, top * 1.45])
     return f
 
 
@@ -105,14 +114,17 @@ def fig3() -> go.Figure:
                            name="Top road draw of the season",
                            customdata=[[t, "at least " if b else ""] for t, b in zip(d["team"], d["bound"])],
                            hovertemplate="%{x}: %{customdata[0]} %{customdata[1]}%{y:+.1f}<extra></extra>"))
-    for r in d.iter_rows(named=True):
-        lab = NAMED.get((r["season"], r["team"]))
-        if lab:
-            note(f, r["season"], 100 * r["estimate"], f"{lab} {season_label(r['season'])}", yshift=12,
-                 xanchor="left" if r["season"] < 2010 else "right")
+    # The star seasons get their own markers; their names go in the
+    # caption and the hover, not on the chart, where neighboring seasons
+    # leave no clear space (the labels printed over the line, November 26).
+    star = d.filter(pl.struct("season", "team").map_elements(lambda s: (s["season"], s["team"]) in NAMED,
+                                                              return_dtype=pl.Boolean))
+    f.add_trace(go.Scatter(x=star["season"].to_list(), y=[100 * v for v in star["estimate"].to_list()],
+                           mode="markers", marker=dict(color=ORANGE, size=11), name="Named in the caption",
+                           customdata=[NAMED[(s, t)] + " " + season_label(s) for s, t in zip(star["season"], star["team"])],
+                           hovertemplate="%{customdata}: %{y:+.1f}<extra></extra>"))
     f.update_layout(**layout("NBA: the visiting team that added the most demand, each season",
                              "Season (start year)", "Points of capacity over the average visitor"))
-    f.update_layout(showlegend=False)
     return f
 
 
