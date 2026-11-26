@@ -45,6 +45,8 @@ gives a 29% chance of a sellout at a .200 record, 51% at .500, and 73%
 at .800. The day of the week matters more than a modest change in record: a
 Saturday game adds 9.6 points over a Monday to Thursday game.
 
+{{fig:fig1_sellout_curve_py|The model's chance of an NBA sellout at each record this season, with last season's record held at .500. The band is the 95% interval. A better record raises the chance steadily, with no point where it jumps.}}
+
 In the WNBA the order flips. Each +10 points of this season's record adds
 2.3% to attendance (0.9 to 3.8), and +10 points of last season's record
 adds 4.3% (2.2 to 6.4). Why the WNBA differs is not tested here.
@@ -63,6 +65,8 @@ winning is about the same in every era: 0.25, 0.24, and 0.20 of a
 typical swing per +10 points. NBA crowds have become steadier, and
 winning moves a steadier crowd less in raw seats.
 
+{{fig:fig2_era_effect_py|The effect of this season's record in each NBA era, with its 95% interval, and the era's sigma (the typical unexplained swing in demand) in parentheses. The effect and the spread fall together.}}
+
 One candidate for the steadier crowds is the arena boom of the 1990s.
 The 13 teams that moved into a new arena from 1994 to 1999 saw their
 spread fall from 18.8 to 14.6 points, while 4 teams that stayed in one
@@ -71,6 +75,8 @@ but the interval for that difference (0.52 to 1.07 as a ratio) includes
 no difference at all, so the arena boom remains a candidate, not a
 finding. Season tickets and changes in how teams count attendance are the
 other candidates, and neither can be tested with this data.
+
+{{fig:fig4_sigma_arena_py|Sigma before and after the 1994-99 arena moves, with 95% intervals. The movers' spread falls and the stayers' does not, but the stayer group is small and the intervals overlap.}}
 
 ## The road draw: who fills other teams' arenas
 
@@ -84,6 +90,8 @@ Magic's 1985-86 Lakers added 48.0 points of capacity on the road, Bird's
 with the 2001-02 Wizards added 42.3 points (34.4 to 50.3). Some visitors sold
 out every road game, so the study can give only a floor for them: the 1995-96 Bulls at
 least 39.8 points.
+
+{{fig:fig3_road_draw_py|The visiting team that added the most demand in each NBA season, in points of capacity over the average visitor. The peaks are the league's star eras; the spread of all draws narrows over time, as the spread of demand does. Hover for the team; "at least" marks a team that sold out every road game.}}
 
 In the WNBA, the 2024 Indiana Fever, Caitlin Clark's first season, added
 89% to road attendance (29% to 178%), the largest WNBA draw in the

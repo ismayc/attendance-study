@@ -16,3 +16,7 @@ is bound to one cell of a committed table in `output/`
 (`number_checks/`, checked by the family's `verify_numbers.py --check`).
 The WNBA star-absence terms are reported with the per-team-season trend
 row beside them (`docs/findings/star-absence.md`).
+
+The private page `docs/index.html` is built from the summary: run
+`python -I python/13_figures.py`, then `python report_builder.py attendance-study`
+in `../basketball-analysis-tools` (without `-I`).
