@@ -6,10 +6,9 @@ team, a star's absence, the day and the date, a playoff race, and a new
 arena. It covers 55,602 regular-season games, every NBA season from
 1983-84 to 2025-26 and every WNBA season from 1997 to 2026, 53,992 of
 them with an attendance count. The short answer: winning fills seats, last
-season's record matters about as much as this season's (more, in the
-WNBA), a few visiting
-teams fill other teams' arenas, and a playoff race adds nothing beyond
-the record that made it.
+season's record matters about as much as this season's in both leagues,
+a few visiting teams fill other teams' arenas, and a playoff race shows
+no detectable effect beyond the record that made it.
 
 ## How a sold-out arena hides demand
 
@@ -30,15 +29,25 @@ off seats by season, so the WNBA models use the log of attendance and
 report effects in percent instead.
 
 Every estimate has a 95% interval that allows for games of the same team
-and season to move together. Every table is computed twice, in Python and
-in R, and the two agree on every cell.
+and season to move together. Demand can also carry over from one season
+to the next inside a franchise. Clustered by franchise instead, the NBA
+effect of this season's record keeps nearly the same interval (2.7 to
+3.8), but last season's widens to 2.1 to 3.8 and Saturday's to 7.8 to
+11.4. Every table is computed twice, in Python and in R, and the two
+agree on every cell.
 
 ## Winning fills seats, and last season counts too
 
 In the NBA, each +10 points of win percentage this season (a .500 team
 playing .600 ball) adds 3.2 points of capacity (2.7 to 3.8). Last season's record adds almost as much: 2.9
-points (2.3 to 3.6) per +10 points. One reading: fans buy on reputation
-as well as form, and many tickets sell before a season's record exists.
+points (2.3 to 3.6) per +10 points. The difference between the two,
+-0.3 points (-1.3 to +0.7), is not distinguishable from zero in this
+data. One reading: fans buy on reputation as well as form, and many
+tickets sell before a season's record exists. Another: early in a
+season the record to date rests on a few games, so last season's record
+stands in for team quality until this season's settles. This is an
+average over the whole season; the study does not yet estimate how the
+split between the two records changes as a season goes on.
 
 In sellouts, for a team whose record last season was .500: the model
 gives a 29% chance of a sellout at a .200 record, 51% at .500, and 73%
@@ -47,29 +56,43 @@ Saturday game adds 9.6 points over a Monday to Thursday game.
 
 {{fig:fig1_sellout_curve_py|The model's chance of an NBA sellout at each record this season, with last season's record held at .500. The band is the 95% interval. A better record raises the chance steadily, with no point where it jumps.}}
 
-In the WNBA the order flips. Each +10 points of this season's record adds
-2.3% to attendance (0.9 to 3.8), and +10 points of last season's record
-adds 4.3% (2.2 to 6.4). Why the WNBA differs is not tested here.
+In the WNBA, each +10 points of this season's record adds 2.3% to
+attendance (0.9 to 3.8), and +10 points of last season's record adds
+4.3% (2.2 to 6.4). Last season's estimate is the larger one, but the gap
+between the two, 1.9% (-0.9% to +4.8%), is not distinguishable from zero
+in this data, so neither record is shown to matter more. These WNBA
+models use the log of attendance and do not treat a sellout as a floor.
+WNBA sellouts are common in recent seasons, which can shrink these
+effects. The sellout-aware (Tobit) model, possible only on the 515 WNBA
+games with a capacity estimate, gives +0.6 points of capacity for this
+season's record (-0.7 to +1.9).
 
 ### The effect shrank, and so did the spread
 
-The NBA effect of this season's record fell by more than half across
-three eras: +4.9 points per +10 in 1983-84 to 1994-95, +3.3 in 1995-96
-to 2008-09, and +2.2 from 2009-10 on. The fall from the first era to the
-last is 2.7 points (1.4 to 4.0).
+The NBA effect of this season's record fell across three eras: +4.9
+points per +10 in 1983-84 to 1994-95, +3.3 in 1995-96 to 2008-09, and
++2.2 from 2009-10 on. The fall from the first era to the last is 2.7
+points (1.4 to 4.0). The eras do not use quite the same capacity rule:
+only the last era has arenas whose capacity is the median of the
+team's flagged sellouts, which leaves about half of those sellouts
+uncensored, below the floor. That can understate the last era's effect,
+so the fall may be smaller than shown, though its direction holds.
 
 But the spread of demand fell with it. The typical game-to-game swing in
 demand that the model does not explain went from 19.9 points of capacity
 to 14.0 and then 11.3. Measured against that spread, the effect of
-winning is about the same in every era: 0.25, 0.24, and 0.20 of a
-typical swing per +10 points. NBA crowds have become steadier, and
-winning moves a steadier crowd less in raw seats.
+winning changes much less: 0.25, 0.24, and 0.20 of a typical swing per
++10 points. The change from the first era to the last, -0.05 (-0.12 to
++0.02), is not distinguishable from zero in this data, though the
+interval allows a drop of up to about half. NBA crowds have become
+steadier, and winning moves a steadier crowd less in raw seats.
 
 {{fig:fig2_era_effect_py|The effect of this season's record in each NBA era, with its 95% interval, and the era's sigma (the typical unexplained swing in demand) in parentheses. The effect and the spread fall together.}}
 
 One candidate for the steadier crowds is the arena boom of the 1990s.
 The 13 teams that moved into a new arena from 1994 to 1999 saw their
-spread fall from 18.8 to 14.6 points, while 4 teams that stayed in one
+spread fall from 18.8 to 14.6 points (the later value rests on the 10 of
+them with games in the later window), while 4 teams that stayed in one
 arena went from 15.7 to 16.3. The movers' spread fell about 25% more,
 but the interval for that difference (0.52 to 1.07 as a ratio) includes
 no difference at all, so the arena boom remains a candidate, not a
@@ -89,9 +112,17 @@ Magic's 1985-86 Lakers added 48.0 points of capacity on the road, Bird's
 1984-85 Celtics 45.8, and Jordan's 1992-93 Bulls 48.0. Jordan's return
 with the 2001-02 Wizards added 42.3 points (34.4 to 50.3). Some visitors sold
 out every road game, so the study can give only a floor for them: the 1995-96 Bulls at
-least 39.8 points.
+least 39.8 points. A season whose top visitor has only a floor may hide
+a larger draw, and so can a floor team that sits below another team's
+estimate in the same season.
 
-{{fig:fig3_road_draw_py|The visiting team that added the most demand in each NBA season, in points of capacity over the average visitor. The orange points, left to right, are Bird's 1984-85 Celtics, Magic's 1985-86 Lakers, Jordan's 1992-93 Bulls and 2001-02 Wizards, LeBron's 2008-09 Cavaliers, Curry's 2016-17 Warriors, and LeBron's 2018-19 Lakers. The peaks fall as the spread of demand narrows. Hover for each season's team; "at least" marks a team that sold out every road game.}}
+Each season's road draws come from a fit on that season alone, so their
+intervals rest on that season's home team-seasons as clusters, fewer
+than the number of team effects being estimated. Read them as
+approximate: for some teams they are narrower than a model-based
+interval would be.
+
+{{fig:fig3_road_draw_py|The visiting team that added the most demand in each NBA season, in points of capacity over the average visitor. The orange points, left to right, are Bird's 1984-85 Celtics, Magic's 1985-86 Lakers, Jordan's 1992-93 Bulls and 2001-02 Wizards, LeBron's 2008-09 Cavaliers, Curry's 2016-17 Warriors, and LeBron's 2018-19 Lakers. An open triangle marks a season whose top value is only a floor (that team sold out every road game), so the true peak that season may be higher; several of these fall in the 1990s. The peaks fall as the spread of demand narrows, but the floors make the 1990s look lower than they may have been. Hover for each season's team.}}
 
 In the WNBA, the 2024 Indiana Fever, Caitlin Clark's first season, added
 89% to road attendance (29% to 178%), the largest WNBA draw in the
@@ -105,12 +136,19 @@ record adds 0.82% (0.39 to 1.24).
 
 ## Stars, the calendar, and the rest
 
-**A star's absence costs a little, and only when fans know in advance.**
-Stars are each team's top scorers to date (from 1996-97 on in the NBA).
-An NBA home star out with notice costs about 1.0 point of capacity (0.3
-to 1.7), and a road star out with notice about the same, 1.0 (0.5 to
-1.5). A surprise absence has no clear effect, which fits: the tickets
-were already sold. In the WNBA, a known home star absence at first
+**A known star absence costs a little.** Stars are the league's 25 top
+scorers to date (10 in the WNBA), from 1996-97 on in the NBA, so many
+teams have no star on a given night. An absence counts as known when the
+star also missed the team's previous game, a stand-in for what buyers
+knew, not a measure of it. An NBA home star out with notice costs about
+1.0 point of capacity (0.3 to 1.7), and a road star out with notice
+about the same, 1.0 (0.5 to 1.5). A surprise absence has no clear
+effect. The known-minus-surprise difference is clear for road stars,
+-1.2 points (-2.0 to -0.4), but not for home stars, -0.6 (-1.4 to
++0.3). The NBA sign depends on the month-of-season controls, which were
+added after the first fit: without them, a known home star absence is
++0.6 points (-0.1 to +1.3). Nothing in the model says why a star sat,
+such as rest or a lost season. In the WNBA, a known home star absence at first
 seemed to add 4.6% to attendance, but crowds were already high in the
 games just before the star sat, late in the season. With each team's own
 trend through the season in the model, the effect is 3.4% with an
@@ -118,15 +156,22 @@ interval from -0.8% to +7.7%: no clear effect.
 
 **The calendar matters more than the race.** The final home game of the
 season adds 4.1 points of NBA capacity and 16.7% of WNBA attendance. A
-WNBA day game draws 28.4% more than an evening game. A playoff race, by
-contrast, adds nothing beyond the record that put the team in it: the
-NBA home-race effect is -0.1 points (-1.5 to +1.4) and the WNBA effect
-is near zero (-4.9% to +5.1%).
+WNBA day game draws 28.4% more than an evening game. The data have no
+promotion field, and some day games are camp or school-day promotions
+with group tickets (not checked here), so part of that gap may be the
+promotion rather than the start time. A playoff race, by contrast, shows
+no detectable effect beyond the record that put the team in it: the NBA
+home-race effect is -0.1 points (-1.5 to +1.4), an interval that cannot
+rule out an effect the size of a star absence, and the WNBA effect is
+near zero (-4.9% to +5.1%).
 
-**A new NBA arena adds about 4 points of capacity** in its second and
+**A new NBA arena may add a few points of capacity** in its second and
 third seasons, compared with the same franchise's other seasons: 3.9
-points (0.1 to 7.7). The first season is similar but less certain, 3.8
-points (-1.8 to 9.4). Expansion teams and relocations happen too rarely
+points (0.1 to 7.7). The lower end is close to zero, and this is one of
+many driver and star terms tested, so it is the least certain result
+here. A new arena also changes the capacity that share is measured
+against. The first season is similar but less certain, 3.8 points (-1.8
+to 9.4). Expansion teams and relocations happen too rarely
 in this period, 1 to 4 team-seasons per league in most cases, to give a
 reliable number, so the study describes them and does not estimate them.
 
@@ -137,6 +182,12 @@ reliable number, so the study describes them and does not estimate them.
 - Capacity is derived from repeated sellout numbers, not looked up. Team
   and season effects absorb most differences in counting rules, but not
   all of them.
+- The share models leave out arena seasons where no attendance number
+  repeats. Those tend to be weaker teams with fewer sellouts, so the
+  record effects come mostly from the upper part of the record range. An
+  outside check with a different model found a larger effect when those
+  games were kept, so the published effects may be conservative; this
+  study has not yet fit that model itself.
 - Ticket prices are not in the data. A team that raises prices after a
   good season trades seats for revenue, and this study sees only seats.
 - The pandemic seasons with capped or no crowds (NBA 2020-21, WNBA 2020
@@ -149,9 +200,12 @@ reliable number, so the study describes them and does not estimate them.
 ## What a team can use from this
 
 - Last season's record carries about as much weight as this season's in
-  the NBA, and more in the WNBA. A team coming off a bad year starts the
-  next one behind, whatever its roster now looks like.
+  both leagues, averaged over a season. A team coming off a bad year
+  starts the next one behind; how long that lasts into the season is not
+  yet measured.
 - Promote the visitors and the dates that sell: the star teams, the
-  weekend, the final home game, and, in the WNBA, the day games.
-- A star's absence announced in advance costs about a point of capacity.
-  A playoff race brings no bump beyond what the winning already brought.
+  weekend, the final home game, and, in the WNBA, the day games (part of
+  their pull may come from group promotions).
+- A star's absence known in advance costs about a point of capacity.
+  A playoff race shows no detectable bump beyond what the winning
+  already brought.

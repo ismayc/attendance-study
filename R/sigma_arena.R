@@ -63,7 +63,9 @@ fit_scale <- function(m, model, scale, dropped) {
   V <- fit$cov[p + 1:4, p + 1:4]
   extra <- list(n = fit$n, censored = fit$censored, clusters = length(unique(cl)),
                 movers = n_distinct(m$homeTeamId[m$group == "mover"]),
-                stayers = n_distinct(m$homeTeamId[m$group == "stayer"]), droppedTeams = dropped)
+                stayers = n_distinct(m$homeTeamId[m$group == "stayer"]),
+                moversPost = n_distinct(m$homeTeamId[m$group == "mover" & m$window == "post"]),
+                droppedTeams = dropped)
   row <- function(term, est, se, lo, hi) tibble::tibble(model = model, scale = scale, term = term, estimate = est,
                                                          se = se, lo = lo, hi = hi, !!!extra)
   rows <- lapply(CELLS, function(cell) {

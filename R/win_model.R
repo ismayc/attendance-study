@@ -30,7 +30,22 @@ term_rows <- function(league, model, names, b, cov, scale, extra) {
     if (scale == "percent") v <- 100 * (exp(v) - 1)
     tibble::tibble(league = league, model = model, term = term, scale = scale,
                    estimate = v[1], se = se, lo = v[2], hi = v[3], !!!extra)
-  }))
+  })) |>
+    bind_rows(contrast_row(league, model, names, b, cov, scale, extra))
+}
+
+# Last season's effect minus this season's, per +10 points, from the full
+# covariance: the test behind any claim that one record matters more.
+contrast_row <- function(league, model, names, b, cov, scale, extra) {
+  a <- numeric(nrow(cov))
+  a[match("lastWinPct", names)] <- WIN_STEP
+  a[match("winPctToDate", names)] <- -WIN_STEP
+  est <- sum(a[seq_along(b)] * b)
+  se <- sqrt(drop(t(a) %*% cov %*% a))
+  v <- c(est, est - Z95 * se, est + Z95 * se)
+  if (scale == "percent") v <- 100 * (exp(v) - 1)
+  tibble::tibble(league = league, model = model, term = "lastMinusThis", scale = scale,
+                 estimate = v[1], se = se, lo = v[2], hi = v[3], !!!extra)
 }
 
 share_sample <- function(frame, lg) {
@@ -40,21 +55,34 @@ share_sample <- function(frame, lg) {
   d |> filter(season %in% keep$season)
 }
 
-fit_tobit <- function(d, lg) {
+# by_franchise: the same fit with standard errors clustered by franchise
+# instead of team-season (model "tobit_share_franchise_se").
+fit_tobit <- function(d, lg, model = "tobit_share", by_franchise = FALSE) {
   dropped <- d |> group_by(homeTeamId) |> summarise(all = all(censored)) |> filter(all)
   dropped <- sort(dropped$homeTeamId)
   m <- d |> filter(!homeTeamId %in% dropped)
   X <- design_matrix(m)
   y <- pmin(m$share, 1)
-  fit <- tobit_fit(y, m$censored, X, clusters(m))
-  extra <- list(n = fit$n, censored = fit$censored, clusters = length(unique(clusters(m))),
+  cl <- if (by_franchise) format(m$homeTeamId, scientific = FALSE) else clusters(m)
+  fit <- tobit_fit(y, m$censored, X, cl)
+  extra <- list(n = fit$n, censored = fit$censored, clusters = length(unique(cl)),
                 droppedTeams = paste(format(dropped, scientific = FALSE), collapse = " "))
   p <- ncol(X)
   se_s <- sqrt(fit$cov[p + 1, p + 1])
+  # This season's effect per +10 points as a share of sigma (delta method).
+  j <- match("winPctToDate", colnames(X))
+  r <- WIN_STEP * fit$b[j] / fit$s
+  gr <- numeric(p + 1)
+  gr[j] <- WIN_STEP / fit$s
+  gr[p + 1] <- -WIN_STEP * fit$b[j] / fit$s^2
+  se_r <- sqrt(drop(t(gr) %*% fit$cov %*% gr))
   rows <- bind_rows(
-    term_rows(lg, "tobit_share", colnames(X), fit$b, fit$cov, "share", extra),
-    tibble::tibble(league = lg, model = "tobit_share", term = "sigma", scale = "share",
+    term_rows(lg, model, colnames(X), fit$b, fit$cov, "share", extra),
+    tibble::tibble(league = lg, model = model, term = "sigma", scale = "share",
                    estimate = fit$s, se = se_s, lo = fit$s - Z95 * se_s, hi = fit$s + Z95 * se_s,
+                   !!!extra),
+    tibble::tibble(league = lg, model = model, term = "winPerSigma", scale = "ratio",
+                   estimate = unname(r), se = se_r, lo = unname(r) - Z95 * se_r, hi = unname(r) + Z95 * se_r,
                    !!!extra))
   xbar <- colMeans(X)
   xbar["lastWinPct"] <- 0.5
@@ -91,7 +119,7 @@ bins <- function(d, lg) {
   }))
 }
 
-ERA_TERMS <- c("winPctToDate", "lastWinPct")
+ERA_TERMS <- c("winPctToDate", "lastWinPct", "winPerSigma")
 
 # Model 1 on the NBA share sample, one fit per era, then each later era
 # minus the first for ERA_TERMS.
@@ -123,6 +151,7 @@ for (lg in c("nba", "wnba")) {
   model[[length(model) + 1]] <- f$rows
   curve[[length(curve) + 1]] <- f$curve
   sell[[length(sell) + 1]] <- bins(d, lg)
+  if (lg == "nba") model[[length(model) + 1]] <- fit_tobit(d, lg, "tobit_share_franchise_se", TRUE)$rows
 }
 model[[length(model) + 1]] <- fit_ols(frame |> filter(league == "wnba"), "wnba")
 

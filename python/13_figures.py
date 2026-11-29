@@ -114,6 +114,15 @@ def fig3() -> go.Figure:
                            name="Top road draw of the season",
                            customdata=[[t, "at least " if b else ""] for t, b in zip(d["team"], d["bound"])],
                            hovertemplate="%{x}: %{customdata[0]} %{customdata[1]}%{y:+.1f}<extra></extra>"))
+    # A season whose top value is a lower bound (its visitor sold out every
+    # road game) gets an open triangle on its point: the true draw may be
+    # larger (the review of November 28, 2026).
+    bnd = d.filter(pl.col("bound"))
+    f.add_trace(go.Scatter(x=bnd["season"].to_list(), y=[100 * v for v in bnd["estimate"].to_list()],
+                           mode="markers", name="Lower bound only (sold out every road game)",
+                           marker=dict(symbol="triangle-up-open", color=INK2, size=14, line=dict(width=2)),
+                           customdata=bnd["team"].to_list(),
+                           hovertemplate="%{x}: %{customdata} at least %{y:+.1f}<extra></extra>"))
     # The star seasons get their own markers; their names go in the
     # caption and the hover, not on the chart, where neighboring seasons
     # leave no clear space (the labels printed over the line, November 26).

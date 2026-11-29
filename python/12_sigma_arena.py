@@ -15,7 +15,10 @@ units with every game censored leave. Clusters: home team-season. Writes:
   output/sigma_arena.csv        per model and scale: the four cell sigmas (delta
                                 method 95% intervals on log sigma), the
                                 ratios exp(g) for post, mover, and mover x
-                                post (the test), and the record effects
+                                post (the test), and the record effects;
+                                moversPost counts the movers with games in
+                                the post window (the mover post sigma
+                                rests on these teams only)
   output/sigma_arena_teams.csv  per team: group, games and mean block
                                 capacity in each window, share of games
                                 censored
@@ -45,7 +48,7 @@ CELLS = [("stayer", "pre"), ("stayer", "post"), ("mover", "pre"), ("mover", "pos
 RATIOS = [("post", 1), ("mover", 2), ("moverPost", 3)]
 SCHEMA = {"model": pl.Utf8, "scale": pl.Utf8, "term": pl.Utf8, "estimate": pl.Float64, "se": pl.Float64, "lo": pl.Float64,
           "hi": pl.Float64, "n": pl.Int64, "censored": pl.Int64, "clusters": pl.Int64, "movers": pl.Int64,
-          "stayers": pl.Int64, "droppedTeams": pl.Utf8}
+          "stayers": pl.Int64, "moversPost": pl.Int64, "droppedTeams": pl.Utf8}
 
 
 def window(season: pl.Expr) -> pl.Expr:
@@ -102,6 +105,7 @@ def fit_scale(m: pl.DataFrame, model: str, scale: str, dropped: list[str]) -> li
     extra = {"n": fit["n"], "censored": fit["censored"], "clusters": len(set(cl)),
              "movers": m.filter(pl.col("group") == "mover")["homeTeamId"].n_unique(),
              "stayers": m.filter(pl.col("group") == "stayer")["homeTeamId"].n_unique(),
+             "moversPost": m.filter((pl.col("group") == "mover") & (pl.col("window") == "post"))["homeTeamId"].n_unique(),
              "droppedTeams": " ".join(dropped)}
     rows = []
     for grp, win in CELLS:

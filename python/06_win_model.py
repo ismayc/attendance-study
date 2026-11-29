@@ -16,7 +16,17 @@ lib.model_frame) and writes three committed tables:
                             requires beside a censored model)
   output/win_model_era.csv  model 1 for the NBA fitted separately in each
                             of lib.NBA_ERAS (decision 15), plus each later
-                            era minus the first for the two win terms
+                            era minus the first for the two win terms and
+                            for winPerSigma
+
+Each model also has a lastMinusThis row (last season's effect minus this
+season's, per +10 points, from the full covariance: the test behind any
+claim that one record matters more than the other) and, for the Tobit, a
+winPerSigma row (this season's effect per +10 points divided by sigma,
+delta method). Model "tobit_share_franchise_se" is model 1 for the NBA with
+the same estimates and standard errors clustered by franchise instead of
+team-season (demand shocks that carry over between seasons; the review of
+November 28, 2026).
 
 Model 1 ("tobit_share"): share of capacity, censored at 1, team and season
 fixed effects, NBA and WNBA separately, league-seasons with
@@ -80,25 +90,45 @@ def term_rows(league, model, names, b, cov, scale, extra) -> list[dict]:
             est, lo, hi = (100 * (math.exp(v) - 1) for v in (est, lo, hi))
         rows.append({"league": league, "model": model, "term": term, "scale": scale,
                      "estimate": est, "se": se, "lo": lo, "hi": hi, **extra})
+    # Last season minus this season, per +10 points, with the covariance.
+    a = np.zeros(cov.shape[0])
+    a[names.index("lastWinPct")] = lib.WIN_STEP
+    a[names.index("winPctToDate")] = -lib.WIN_STEP
+    est, se = float(a[:len(b)] @ b), math.sqrt(float(a @ cov @ a))
+    lo, hi = est - lib.Z95 * se, est + lib.Z95 * se
+    if scale == "percent":
+        est, lo, hi = (100 * (math.exp(v) - 1) for v in (est, lo, hi))
+    rows.append({"league": league, "model": model, "term": "lastMinusThis", "scale": scale,
+                 "estimate": est, "se": se, "lo": lo, "hi": hi, **extra})
     return rows
 
 
-def fit_tobit(d: pl.DataFrame, league: str):
+def fit_tobit(d: pl.DataFrame, league: str, model: str = "tobit_share", by_franchise: bool = False):
     allc = d.group_by("homeTeamId").agg(pl.col("censored").all().alias("all")).filter("all")["homeTeamId"]
     dropped = sorted(allc.to_list())
     m = d.filter(~pl.col("homeTeamId").is_in(dropped))
     X, names = lib.design_matrix(m)
     y = np.minimum(m["share"].to_numpy(), 1.0)
     cens = m["censored"].to_numpy()
-    fit = lib.tobit_fit(y, cens, X, clusters(m))
-    extra = {"n": fit["n"], "censored": fit["censored"], "clusters": len(set(clusters(m))),
+    cl = [str(t) for t in m["homeTeamId"].to_list()] if by_franchise else clusters(m)
+    fit = lib.tobit_fit(y, cens, X, cl)
+    extra = {"n": fit["n"], "censored": fit["censored"], "clusters": len(set(cl)),
              "droppedTeams": " ".join(str(t) for t in dropped)}
-    rows = term_rows(league, "tobit_share", names, fit["b"], fit["cov"], "share", extra)
+    rows = term_rows(league, model, names, fit["b"], fit["cov"], "share", extra)
     p = len(names)
     se_s = math.sqrt(fit["cov"][p, p])
-    rows.append({"league": league, "model": "tobit_share", "term": "sigma", "scale": "share",
+    rows.append({"league": league, "model": model, "term": "sigma", "scale": "share",
                  "estimate": fit["s"], "se": se_s, "lo": fit["s"] - lib.Z95 * se_s,
                  "hi": fit["s"] + lib.Z95 * se_s, **extra})
+    # This season's effect per +10 points as a share of sigma (delta method).
+    j = names.index("winPctToDate")
+    r = lib.WIN_STEP * fit["b"][j] / fit["s"]
+    gr = np.zeros(p + 1)
+    gr[j], gr[p] = lib.WIN_STEP / fit["s"], -lib.WIN_STEP * fit["b"][j] / fit["s"] ** 2
+    se_r = math.sqrt(float(gr @ fit["cov"] @ gr))
+    rows.append({"league": league, "model": model, "term": "winPerSigma", "scale": "ratio",
+                 "estimate": float(r), "se": se_r, "lo": float(r) - lib.Z95 * se_r,
+                 "hi": float(r) + lib.Z95 * se_r, **extra})
     # Curve: other columns at their sample means, last season .500.
     xbar = X.mean(axis=0)
     xbar[names.index("lastWinPct")] = 0.5
@@ -138,7 +168,7 @@ def bins(d: pl.DataFrame, league: str) -> list[dict]:
     return rows
 
 
-ERA_TERMS = ["winPctToDate", "lastWinPct"]
+ERA_TERMS = ["winPctToDate", "lastWinPct", "winPerSigma"]
 ERA_COLS = ["league", "era", "term", "estimate", "se", "lo", "hi", "n", "censored", "clusters", "droppedTeams"]
 
 
@@ -172,6 +202,8 @@ def tables() -> tuple[pl.DataFrame, dict[str, pl.DataFrame]]:
         model += r
         curve += c
         sell += bins(d, lg)
+        if lg == "nba":
+            model += fit_tobit(d, lg, "tobit_share_franchise_se", by_franchise=True)[0]
     model += fit_ols(frame.filter(pl.col("league") == "wnba"), "wnba")
     ms = {"league": pl.Utf8, "model": pl.Utf8, "term": pl.Utf8, "scale": pl.Utf8, "estimate": pl.Float64,
           "se": pl.Float64, "lo": pl.Float64, "hi": pl.Float64, "n": pl.Int64, "censored": pl.Int64,

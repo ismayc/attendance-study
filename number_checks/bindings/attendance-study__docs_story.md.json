@@ -270,21 +270,6 @@
    "abs": false
   },
   {
-   "token": "4.9",
-   "sign": "+",
-   "before": "e than half across three eras:",
-   "nth": 0,
-   "table": "output/win_model_era.csv",
-   "where": {
-    "league": "nba",
-    "era": "1983-1994",
-    "term": "winPctToDate"
-   },
-   "column": "estimate",
-   "scale": 100,
-   "abs": false
-  },
-  {
    "token": "3.3",
    "sign": "+",
    "before": "as: # points per # in ## to ##",
@@ -405,108 +390,6 @@
    "abs": false
   },
   {
-   "token": "0.25",
-   "sign": "",
-   "before": "s about the same in every era:",
-   "nth": 0,
-   "table": "output/coverage.csv",
-   "where": {},
-   "column": "expr",
-   "scale": 1,
-   "abs": false,
-   "expr": {
-    "op": "/",
-    "args": [
-     {
-      "table": "output/win_model_era.csv",
-      "where": {
-       "league": "nba",
-       "era": "1983-1994",
-       "term": "winPctToDate"
-      },
-      "column": "estimate"
-     },
-     {
-      "table": "output/win_model_era.csv",
-      "where": {
-       "league": "nba",
-       "era": "1983-1994",
-       "term": "sigma"
-      },
-      "column": "estimate"
-     }
-    ]
-   }
-  },
-  {
-   "token": "0.24",
-   "sign": "",
-   "before": "about the same in every era: #",
-   "nth": 0,
-   "table": "output/coverage.csv",
-   "where": {},
-   "column": "expr",
-   "scale": 1,
-   "abs": false,
-   "expr": {
-    "op": "/",
-    "args": [
-     {
-      "table": "output/win_model_era.csv",
-      "where": {
-       "league": "nba",
-       "era": "1995-2008",
-       "term": "winPctToDate"
-      },
-      "column": "estimate"
-     },
-     {
-      "table": "output/win_model_era.csv",
-      "where": {
-       "league": "nba",
-       "era": "1995-2008",
-       "term": "sigma"
-      },
-      "column": "estimate"
-     }
-    ]
-   }
-  },
-  {
-   "token": "0.20",
-   "sign": "",
-   "before": "the same in every era: # # and",
-   "nth": 0,
-   "table": "output/coverage.csv",
-   "where": {},
-   "column": "expr",
-   "scale": 1,
-   "abs": false,
-   "expr": {
-    "op": "/",
-    "args": [
-     {
-      "table": "output/win_model_era.csv",
-      "where": {
-       "league": "nba",
-       "era": "2009-2025",
-       "term": "winPctToDate"
-      },
-      "column": "estimate"
-     },
-     {
-      "table": "output/win_model_era.csv",
-      "where": {
-       "league": "nba",
-       "era": "2009-2025",
-       "term": "sigma"
-      },
-      "column": "estimate"
-     }
-    ]
-   }
-  },
-  {
    "token": "13",
    "sign": "",
    "before": " the arena boom of the #s. The",
@@ -549,21 +432,6 @@
    },
    "column": "estimate",
    "scale": 100,
-   "abs": false
-  },
-  {
-   "token": "4",
-   "sign": "",
-   "before": "fall from # to # points, while",
-   "nth": 0,
-   "table": "output/sigma_arena.csv",
-   "where": {
-    "model": "franchise_window",
-    "scale": "share",
-    "term": "sigma_mover_pre"
-   },
-   "column": "stayers",
-   "scale": 1,
    "abs": false
   },
   {
@@ -1186,32 +1054,6 @@
    "abs": false
   },
   {
-   "token": "4",
-   "sign": "",
-   "before": ". **A new NBA arena adds about",
-   "nth": 0,
-   "table": "output/coverage.csv",
-   "where": {},
-   "column": "expr",
-   "scale": 100,
-   "abs": false,
-   "expr": {
-    "op": "round",
-    "args": [
-     {
-      "table": "output/drivers.csv",
-      "where": {
-       "league": "nba",
-       "model": "tobit_share",
-       "term": "newArena23"
-      },
-      "column": "estimate"
-     },
-     2
-    ]
-   }
-  },
-  {
    "token": "3.9",
    "sign": "",
    "before": "ame franchise's other seasons:",
@@ -1328,6 +1170,516 @@
     "term": "relocation1"
    },
    "column": "treatedClusters",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "2.7",
+   "sign": "",
+   "before": "eps nearly the same interval (",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_franchise_se",
+    "term": "winPctToDate"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "3.8",
+   "sign": "",
+   "before": "nearly the same interval (# to",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_franchise_se",
+    "term": "winPctToDate"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "2.1",
+   "sign": "",
+   "before": "), but last season's widens to",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_franchise_se",
+    "term": "lastWinPct"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "3.8",
+   "sign": "",
+   "before": "t last season's widens to # to",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_franchise_se",
+    "term": "lastWinPct"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "7.8",
+   "sign": "",
+   "before": "ns to # to # and Saturday's to",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_franchise_se",
+    "term": "sat"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "11.4",
+   "sign": "",
+   "before": " # to # and Saturday's to # to",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_franchise_se",
+    "term": "sat"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.3",
+   "sign": "-",
+   "before": "he difference between the two,",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "lastMinusThis"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.3",
+   "sign": "-",
+   "before": "ce between the two, # points (",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "lastMinusThis"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.7",
+   "sign": "+",
+   "before": "etween the two, # points (# to",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "lastMinusThis"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.9%",
+   "sign": "",
+   "before": ", but the gap between the two,",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "term": "lastMinusThis"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.9%",
+   "sign": "-",
+   "before": " the gap between the two, #% (",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "term": "lastMinusThis"
+   },
+   "column": "lo",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "4.8%",
+   "sign": "+",
+   "before": "gap between the two, #% (#% to",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "term": "lastMinusThis"
+   },
+   "column": "hi",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "515",
+   "sign": "",
+   "before": "t) model, possible only on the",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "wnba",
+    "model": "tobit_share",
+    "term": "winPctToDate"
+   },
+   "column": "n",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.6",
+   "sign": "+",
+   "before": "ith a capacity estimate, gives",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "wnba",
+    "model": "tobit_share",
+    "term": "winPctToDate"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.7",
+   "sign": "-",
+   "before": "ity for this season's record (",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "wnba",
+    "model": "tobit_share",
+    "term": "winPctToDate"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.9",
+   "sign": "+",
+   "before": "for this season's record (# to",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "wnba",
+    "model": "tobit_share",
+    "term": "winPctToDate"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "4.9",
+   "sign": "+",
+   "before": "record fell across three eras:",
+   "nth": 0,
+   "table": "output/win_model_era.csv",
+   "where": {
+    "league": "nba",
+    "era": "1983-1994",
+    "term": "winPctToDate"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.25",
+   "sign": "",
+   "before": " of winning changes much less:",
+   "nth": 0,
+   "table": "output/win_model_era.csv",
+   "where": {
+    "league": "nba",
+    "era": "1983-1994",
+    "term": "winPerSigma"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.24",
+   "sign": "",
+   "before": "f winning changes much less: #",
+   "nth": 0,
+   "table": "output/win_model_era.csv",
+   "where": {
+    "league": "nba",
+    "era": "1995-2008",
+    "term": "winPerSigma"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.20",
+   "sign": "",
+   "before": "ing changes much less: # # and",
+   "nth": 0,
+   "table": "output/win_model_era.csv",
+   "where": {
+    "league": "nba",
+    "era": "2009-2025",
+    "term": "winPerSigma"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.05",
+   "sign": "-",
+   "before": "rom the first era to the last,",
+   "nth": 0,
+   "table": "output/win_model_era.csv",
+   "where": {
+    "league": "nba",
+    "era": "2009-2025 minus 1983-1994",
+    "term": "winPerSigma"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.12",
+   "sign": "-",
+   "before": "the first era to the last, # (",
+   "nth": 0,
+   "table": "output/win_model_era.csv",
+   "where": {
+    "league": "nba",
+    "era": "2009-2025 minus 1983-1994",
+    "term": "winPerSigma"
+   },
+   "column": "lo",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.02",
+   "sign": "+",
+   "before": "first era to the last, # (# to",
+   "nth": 0,
+   "table": "output/win_model_era.csv",
+   "where": {
+    "league": "nba",
+    "era": "2009-2025 minus 1983-1994",
+    "term": "winPerSigma"
+   },
+   "column": "hi",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "4",
+   "sign": "",
+   "before": "es in the later window), while",
+   "nth": 0,
+   "table": "output/sigma_arena.csv",
+   "where": {
+    "model": "franchise_window",
+    "scale": "share",
+    "term": "sigma_mover_pre"
+   },
+   "column": "stayers",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "1.2",
+   "sign": "-",
+   "before": "rence is clear for road stars,",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "roadKnownMinusSurprise"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "2.0",
+   "sign": "-",
+   "before": "ear for road stars, # points (",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "roadKnownMinusSurprise"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.4",
+   "sign": "-",
+   "before": "for road stars, # points (# to",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "roadKnownMinusSurprise"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.6",
+   "sign": "-",
+   "before": "to #), but not for home stars,",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "homeKnownMinusSurprise"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.4",
+   "sign": "-",
+   "before": "), but not for home stars, # (",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "homeKnownMinusSurprise"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.3",
+   "sign": "+",
+   "before": "ut not for home stars, # (# to",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "term": "homeKnownMinusSurprise"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.6",
+   "sign": "+",
+   "before": ", a known home star absence is",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_no_month",
+    "term": "homeOutKnown"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.1",
+   "sign": "-",
+   "before": "ome star absence is # points (",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_no_month",
+    "term": "homeOutKnown"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.3",
+   "sign": "+",
+   "before": "star absence is # points (# to",
+   "nth": 0,
+   "table": "output/star_absence.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share_no_month",
+    "term": "homeOutKnown"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "10",
+   "sign": "",
+   "before": " (the later value rests on the",
+   "nth": 0,
+   "table": "output/sigma_arena.csv",
+   "where": {
+    "model": "franchise_window",
+    "scale": "share",
+    "term": "sigma_mover_pre"
+   },
+   "column": "moversPost",
    "scale": 1,
    "abs": false
   }

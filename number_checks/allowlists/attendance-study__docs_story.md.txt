@@ -8,3 +8,4 @@
 .600 @ this season (a .# team playing  # illustration of +10 points of record
 .200 @  a #% chance of a sellout at a  # record value chosen to read the model at (win_curve.csv grid)
 .800 @  .# record, #% at .# and #% at  # record value chosen to read the model at (win_curve.csv grid)
+25 @ Stars are the league's  # model setting: lib.STAR_TOP["nba"] (the league's top 25 scorers to date), docs/design.md decision 17
