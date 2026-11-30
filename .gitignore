@@ -41,3 +41,6 @@ data/raw/
 data/*.parquet
 data/*.csv
 data/*/
+
+# Findings and working notes live in the project memory (public repo)
+docs/findings/
