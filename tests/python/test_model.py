@@ -124,3 +124,54 @@ def test_diff_interval(lib):
     assert d == pytest.approx(0.03)
     assert se == pytest.approx(0.005)
     assert (lo, hi) == pytest.approx((0.03 - lib.Z95 * 0.005, 0.03 + lib.Z95 * 0.005))
+
+
+# Decision 20: per-row censoring points (rows 3, 5, 7, and 8 censored).
+C_ROW = np.array([1, 1, 1, 0.6, 1, 0.9, 1, 0.9, 0.85, 1])
+
+
+def test_tobit_with_a_censoring_point_per_row_matches_a_general_optimizer(lib):
+    X = design()
+    cens = Y_OPEN >= C_ROW
+    y = np.minimum(Y_OPEN, C_ROW)
+
+    def nll(p):
+        b, s = p[:2], np.exp(p[2])
+        mu = X @ b
+        return -(np.sum(-np.log(s) - 0.5 * np.log(2 * np.pi) - 0.5 * ((y[~cens] - mu[~cens]) / s) ** 2)
+                 + np.sum(special.log_ndtr((mu[cens] - C_ROW[cens]) / s)))
+
+    opt = optimize.minimize(nll, np.array([0.3, 0.08, np.log(0.1)]), method="BFGS", options={"gtol": 1e-10})
+    fit = lib.tobit_fit(y, cens, X, CL, c=C_ROW)
+    assert fit["censored"] == 4
+    assert fit["b"] == pytest.approx(opt.x[:2], abs=1e-5)
+    assert fit["s"] == pytest.approx(np.exp(opt.x[2]), abs=1e-5)
+
+
+def outcome_frame():
+    return pl.DataFrame({
+        "tier": ["repeat", "repeat", "flag", "bound", "bound"],
+        "attendance": [100, 90, 105, 80, 70],
+        "capacity": [100.0, 100.0, 100.0, 80.0, 80.0],
+    })
+
+
+def test_log_outcome_censors_estimated_blocks_only(lib):
+    y, cens, c = lib.log_outcome(outcome_frame())
+    assert cens.tolist() == [True, False, True, False, False]
+    assert y == pytest.approx(np.log([100, 90, 100, 80, 70]))
+    assert c == pytest.approx(np.log([100, 100, 100, 80, 80]))
+
+
+def test_log_outcome_max_censored_censors_a_bound_game_at_its_block_maximum(lib):
+    y, cens, _ = lib.log_outcome(outcome_frame(), max_censored=True)
+    assert cens.tolist() == [True, False, True, True, False]
+    assert y == pytest.approx(np.log([100, 90, 100, 80, 70]))
+
+
+def test_flag_outcome_censors_a_flagged_game_at_its_own_share(lib):
+    f = pl.DataFrame({"share": [1.0, 0.97, 0.90, 1.04], "sellout": [0, 1, 0, None]})
+    y, cens, c = lib.flag_outcome(f)
+    assert cens.tolist() == [True, True, False, True]
+    assert c == pytest.approx([1.0, 0.97, 0.90, 1.0])
+    assert y == pytest.approx([1.0, 0.97, 0.90, 1.0])

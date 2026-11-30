@@ -28,8 +28,10 @@ full write-up is `docs/design.md`; this section says where each part is.
   Tobit on share of capacity with franchise and season fixed effects for
   the NBA, OLS on log attendance for the WNBA), 15 (sample start and
   eras), 16 (road
-  draw), 17 (star absence), 18 (drivers), and 19 (the arena-boom sigma
-  test). Code: `python/lib.py` and its R twin `R/functions.R`.
+  draw), 17 (star absence), 18 (drivers), 19 (the arena-boom sigma
+  test), and 20 (the log-attendance Tobit that keeps the bound-tier
+  blocks, and the flag-tier censoring check, in
+  `output/win_model_kept.csv`). Code: `python/lib.py` and its R twin `R/functions.R`.
 - **Intervals:** 95%, cluster-robust by home team-season, by the delta
   method where a quantity is a function of the estimates. No interval is
   resampled. `output/win_model.csv` also carries the NBA model with
@@ -48,9 +50,10 @@ full write-up is `docs/design.md`; this section says where each part is.
 - **Stated limitations:** the Limits section of `docs/story.md`, and
   `docs/design.md` for each decision. Open items from the review of
   November 28, 2026 (not yet fixed): the within-season split of the two
-  record effects, flagged sellouts left uncensored in the flag tier, a
-  sensitivity model that keeps the bound-tier blocks, and the small
-  cluster count behind each per-season road-draw interval.
+  record effects and the small cluster count behind each per-season
+  road-draw interval. Decision 20 (November 29, 2026) closed the other
+  two: flagged sellouts left uncensored in the flag tier, and a model
+  that keeps the bound-tier blocks.
 
 ## Building the page
 

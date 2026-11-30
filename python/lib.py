@@ -357,7 +357,7 @@ def win_records(logs: pl.DataFrame) -> pl.DataFrame:
 
 
 MODEL_COLS = ["gameId", "league", "season", "homeTeamId", "gameDate", "attendance", "tier", "capacity",
-              "share", "censored", "winPctToDate", "lastWinPct", "fri", "sat", "sun"]
+              "share", "censored", "winPctToDate", "lastWinPct", "fri", "sat", "sun", "sellout"]
 
 
 def model_frame(games: pl.DataFrame, cap: pl.DataFrame, records: pl.DataFrame) -> pl.DataFrame:
@@ -406,6 +406,37 @@ def design_matrix(frame: pl.DataFrame) -> tuple[np.ndarray, list[str]]:
             cols.append((v == lev).astype(float))
             names.append(f"{prefix}{lev}")
     return np.column_stack(cols), names
+
+
+def log_outcome(frame: pl.DataFrame, max_censored: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Model 3 (decision 20): log attendance with a per-game censoring
+    point. A game in a repeat or flag block at or above capacity is
+    censored at log capacity; a game in a bound block is uncensored (its
+    capacity is unknown), unless max_censored, which censors a bound game
+    at its block maximum (the bound tier's capacity column) at that value.
+    Returns y (censored rows hold their censoring point), cens, and c."""
+    att = frame["attendance"].cast(pl.Float64).to_numpy()
+    cap = frame["capacity"].cast(pl.Float64).to_numpy()
+    tier = frame["tier"].to_numpy()
+    est = np.isin(tier, ["repeat", "flag"])
+    cens = est & (att >= cap)
+    if max_censored:
+        cens = cens | ((tier == "bound") & (att >= cap))
+    c = np.log(cap)
+    y = np.where(cens, c, np.log(att))
+    return y, cens, c
+
+
+def flag_outcome(frame: pl.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The flag sensitivity of model 1 (decision 20, review AT-4b): share of
+    capacity, censored when share >= 1 or the sellout flag is 1. A flagged
+    game below capacity is a lower bound at its own share, so the censoring
+    point is min(share, 1). Repeat and flag blocks only (share present)."""
+    share = frame["share"].to_numpy().astype(float)
+    flag = (frame["sellout"].fill_null(0) == 1).to_numpy()
+    cens = (share >= 1) | flag
+    c = np.minimum(share, 1.0)
+    return c.copy(), cens, c
 
 
 def _require_finite(y: np.ndarray, X: np.ndarray) -> None:

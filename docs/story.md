@@ -75,8 +75,11 @@ points per +10 in 1983-84 to 1994-95, +3.3 in 1995-96 to 2008-09, and
 points (1.4 to 4.0). The eras do not use quite the same capacity rule:
 only the last era has arenas whose capacity is the median of the
 team's flagged sellouts, which leaves about half of those sellouts
-uncensored, below the floor. That can understate the last era's effect,
-so the fall may be smaller than shown, though its direction holds.
+uncensored, below the floor. That can understate the last era's effect.
+A check that treats every flagged sellout as a floor at its own share
+gives +2.7 points in the last era (2.1 to 3.2) instead of +2.2. The fall
+may be a little smaller than shown, but that interval stays below the
+first era's (3.7 to 6.1).
 
 But the spread of demand fell with it. The typical game-to-game swing in
 demand that the model does not explain went from 19.9 points of capacity
@@ -88,6 +91,33 @@ interval allows a drop of up to about half. NBA crowds have become
 steadier, and winning moves a steadier crowd less in raw seats.
 
 {{fig:fig2_era_effect_py|The effect of this season's record in each NBA era, with its 95% interval, and the era's sigma (the typical unexplained swing in demand) in parentheses. The effect and the spread fall together.}}
+
+### The games the share model leaves out
+
+The share model needs a capacity estimate, so it leaves out 8,696 NBA
+games in 235 team-seasons where no attendance number repeats. Those
+teams had weaker records. A second model, on the log of attendance,
+keeps them: where capacity is known, a game at or above it counts as a
+floor; the other games count as they are. On the share model's games,
+each +10 points of this season's record raises attendance by 4.5% (3.8
+to 5.3). With the left-out games kept, it raises attendance by 5.3% (4.6
+to 6.1). The two estimates share most of their games, and the study does
+not test the gap between them. Leaving the games out, if anything, makes
+the published effect smaller, not larger. Counting the
+256 left-out games at their arena's highest attendance as floors gives
+5.3% (4.6 to 6.1) again.
+
+Last season's record barely moves: 3.8% (3.0 to 4.7) on the share
+model's games and 3.7% (2.9 to 4.6) with every game. With every game,
+this season's record does matter more: last season's effect minus this
+season's is -1.5% (-2.8% to -0.3%). On the share model's games alone,
+that gap is not distinguishable from zero.
+
+The left-out games do not explain the fall across eras. With them kept,
+this season's effect is +8.9% in 1983-84 to 1994-95, +4.7% in 1995-96
+to 2008-09, and +3.4% from 2009-10 on. From the first era to the last,
+the effect drops by 5.2 log points (3.6 to 6.8), against 4.3 (2.4 to 6.2) on the
+share model's games. A log point is about one percent at this size.
 
 One candidate for the steadier crowds is the arena boom of the 1990s.
 The 13 teams that moved into a new arena from 1994 to 1999 saw their
@@ -184,10 +214,11 @@ reliable number, so the study describes them and does not estimate them.
   all of them.
 - The share models leave out arena seasons where no attendance number
   repeats. Those tend to be weaker teams with fewer sellouts, so the
-  record effects come mostly from the upper part of the record range. An
-  outside check with a different model found a larger effect when those
-  games were kept, so the published effects may be conservative; this
-  study has not yet fit that model itself.
+  record effects come mostly from the upper part of the record range. The
+  log-attendance model that keeps those games gives a larger effect of
+  this season's record (see "The games the share model leaves out"), so
+  the published share effects are likely conservative. That model cannot
+  treat a left-out game as a sellout, because its capacity is unknown.
 - Ticket prices are not in the data. A team that raises prices after a
   good season trades seats for revenue, and this study sees only seats.
 - The pandemic seasons with capped or no crowds (NBA 2020-21, WNBA 2020

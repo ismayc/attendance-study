@@ -267,8 +267,27 @@ model_frame <- function(games, cap, records) {
            wday = as.POSIXlt(as.Date(gameDate))$wday,
            fri = as.integer(wday == 5), sat = as.integer(wday == 6), sun = as.integer(wday == 0)) |>
     select(gameId, league, season, homeTeamId, gameDate, attendance, tier, capacity, share, censored,
-           winPctToDate, lastWinPct, fri, sat, sun) |>
+           winPctToDate, lastWinPct, fri, sat, sun, sellout) |>
     arrange(gameId)
+}
+
+# Model 3 (decision 20): log attendance with a per-game censoring point
+# (see python/lib.py log_outcome).
+log_outcome <- function(frame, max_censored = FALSE) {
+  att <- as.numeric(frame$attendance); cap <- as.numeric(frame$capacity)
+  est <- frame$tier %in% c("repeat", "flag")
+  cens <- est & att >= cap
+  if (max_censored) cens <- cens | (frame$tier == "bound" & att >= cap)
+  c <- log(cap)
+  list(y = ifelse(cens, c, log(att)), cens = cens, c = c)
+}
+
+# The flag sensitivity of model 1 (decision 20, review AT-4b): censored when
+# share >= 1 or the sellout flag is 1, at min(share, 1).
+flag_outcome <- function(frame) {
+  flag <- !is.na(frame$sellout) & frame$sellout == 1
+  c <- pmin(frame$share, 1)
+  list(y = c, cens = frame$share >= 1 | flag, c = c)
 }
 
 # Intercept, winPctToDate, lastWinPct, fri, sat, sun, then season and team

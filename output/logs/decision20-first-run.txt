@@ -1,0 +1,7 @@
+model_games: 48843 rows written (local)
+win_model: 30 rows written
+win_curve: 26 rows written
+win_model_era: 30 rows written
+sellout_by_win: 12 rows written
+win_model_kept: 134 rows written
+win model: ok

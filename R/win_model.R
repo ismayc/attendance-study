@@ -144,6 +144,87 @@ eras <- function(d) {
     select(league, era, term, estimate, se, lo, hi, n, censored, clusters, droppedTeams)
 }
 
+# Decision 20: a Tobit with a per-game censoring point from outcome
+# (log_outcome or flag_outcome), the model 1 design, team-season clusters
+# (see fit_censored in python/06_win_model.py).
+fit_censored <- function(d, lg, model, era, outcome, scale) {
+  o <- outcome(d)
+  dropped <- tibble::tibble(homeTeamId = d$homeTeamId, c = o$cens) |> group_by(homeTeamId) |>
+    summarise(all = all(c)) |> filter(all)
+  dropped <- sort(dropped$homeTeamId)
+  m <- d |> filter(!homeTeamId %in% dropped)
+  o <- outcome(m)
+  X <- design_matrix(m)
+  rk <- qr(X)$rank
+  if (rk < ncol(X)) stop(sprintf("%s %s %s: design rank %d of %d columns", model, lg, era, rk, ncol(X)))
+  cl <- clusters(m)
+  fit <- tobit_fit(o$y, o$cens, X, cl, c = o$c)
+  extra <- list(n = fit$n, censored = fit$censored, clusters = length(unique(cl)),
+                droppedTeams = paste(format(dropped, scientific = FALSE), collapse = " "))
+  p <- ncol(X)
+  se_s <- sqrt(fit$cov[p + 1, p + 1])
+  lin <- bind_rows(lapply(c("winPctToDate", "lastWinPct"), function(term) {
+    j <- match(term, colnames(X)); se <- WIN_STEP * sqrt(fit$cov[j, j]); est <- WIN_STEP * fit$b[j]
+    tibble::tibble(league = lg, model = model, term = paste0(term, "Linear"), scale = "linear",
+                   estimate = unname(est), se = se, lo = unname(est) - Z95 * se, hi = unname(est) + Z95 * se,
+                   !!!extra)
+  }))
+  bind_rows(
+    term_rows(lg, model, colnames(X), fit$b, fit$cov, scale, extra),
+    tibble::tibble(league = lg, model = model, term = "sigma", scale = if (scale == "percent") "log" else scale,
+                   estimate = fit$s, se = se_s, lo = fit$s - Z95 * se_s, hi = fit$s + Z95 * se_s, !!!extra),
+    lin) |>
+    mutate(era = era)
+}
+
+kept <- function(frame) {
+  rows <- list()
+  add <- function(x) rows[[length(rows) + 1]] <<- x
+  maxc <- function(f) log_outcome(f, max_censored = TRUE)
+  for (lg in c("nba", "wnba")) {
+    est <- share_sample(frame, lg); every <- frame |> filter(league == lg)
+    # The bound-block games model 1 leaves out: games (n), games at their
+    # block maximum (censored), and team-seasons (clusters).
+    b <- every |> filter(tier == "bound")
+    add(tibble::tibble(league = lg, model = "bound_blocks", era = "all", term = "count", scale = "count",
+                       estimate = NA_real_, se = NA_real_, lo = NA_real_, hi = NA_real_, n = nrow(b),
+                       censored = sum(b$attendance >= b$capacity),
+                       clusters = nrow(distinct(b, season, homeTeamId)), droppedTeams = ""))
+    add(fit_censored(est, lg, "tobit_log_est", "all", log_outcome, "percent"))
+    add(fit_censored(every, lg, "tobit_log_all", "all", log_outcome, "percent"))
+    add(fit_censored(every, lg, "tobit_log_all_maxcens", "all", maxc, "percent"))
+  }
+  nba_est <- share_sample(frame, "nba"); nba_all <- frame |> filter(league == "nba")
+  for (e in NBA_ERAS) {
+    era <- paste0(e[1], "-", e[2])
+    add(fit_censored(nba_est |> filter(season >= e[1], season <= e[2]), "nba", "tobit_log_est", era,
+                     log_outcome, "percent"))
+    add(fit_censored(nba_all |> filter(season >= e[1], season <= e[2]), "nba", "tobit_log_all", era,
+                     log_outcome, "percent"))
+  }
+  add(fit_censored(nba_est, "nba", "tobit_share_flagcens", "all", flag_outcome, "share"))
+  e <- NBA_ERAS[[length(NBA_ERAS)]]
+  add(fit_censored(nba_est |> filter(season >= e[1], season <= e[2]), "nba", "tobit_share_flagcens",
+                   paste0(e[1], "-", e[2]), flag_outcome, "share"))
+  out <- bind_rows(rows)
+  first <- paste0(NBA_ERAS[[1]][1], "-", NBA_ERAS[[1]][2])
+  diffs <- list()
+  for (model in c("tobit_log_est", "tobit_log_all")) for (e in NBA_ERAS[-1]) {
+    label <- paste0(e[1], "-", e[2])
+    for (term in c("winPctToDate", "lastWinPct")) {
+      a <- out[out$model == model & out$era == first & out$term == paste0(term, "Linear"), ]
+      b <- out[out$model == model & out$era == label & out$term == paste0(term, "Linear"), ]
+      v <- diff_interval(a$estimate, a$se, b$estimate, b$se)
+      diffs[[length(diffs) + 1]] <- tibble::tibble(
+        league = "nba", model = model, era = paste(label, "minus", first), term = term, scale = "logPoints",
+        estimate = 100 * v[1], se = 100 * v[2], lo = 100 * v[3], hi = 100 * v[4], n = NA_integer_,
+        censored = NA_integer_, clusters = NA_integer_, droppedTeams = "")
+    }
+  }
+  bind_rows(out, bind_rows(diffs)) |>
+    select(league, model, era, term, scale, estimate, se, lo, hi, n, censored, clusters, droppedTeams)
+}
+
 model <- list(); curve <- list(); sell <- list()
 for (lg in c("nba", "wnba")) {
   d <- share_sample(frame, lg)
@@ -159,4 +240,5 @@ readr::write_csv(bind_rows(model), file.path(ROOT, "data", "win_model_r.csv"), n
 readr::write_csv(bind_rows(curve) |> arrange(league, winPct), file.path(ROOT, "data", "win_curve_r.csv"), na = "")
 readr::write_csv(eras(share_sample(frame, "nba")), file.path(ROOT, "data", "win_model_era_r.csv"), na = "")
 readr::write_csv(bind_rows(sell), file.path(ROOT, "data", "sellout_by_win_r.csv"), na = "")
+readr::write_csv(kept(frame), file.path(ROOT, "data", "win_model_kept_r.csv"), na = "")
 cat(sprintf("win model (R): %d model rows, %d games in the model table\n", nrow(bind_rows(model)), nrow(frame)))

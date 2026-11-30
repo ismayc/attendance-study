@@ -18,6 +18,15 @@ lib.model_frame) and writes three committed tables:
                             of lib.NBA_ERAS (decision 15), plus each later
                             era minus the first for the two win terms and
                             for winPerSigma
+  output/win_model_kept.csv decision 20: model 3, a Tobit on log
+                            attendance censored at log capacity, on the
+                            model 1 games (tobit_log_est), with the bound
+                            blocks kept (tobit_log_all), and with bound
+                            games at their block maximum censored
+                            (tobit_log_all_maxcens), NBA eras for est and
+                            all, era differences in log points; and
+                            tobit_share_flagcens, model 1 with flagged
+                            sellouts censored at their own share
 
 Each model also has a lastMinusThis row (last season's effect minus this
 season's, per +10 points, from the full covariance: the test behind any
@@ -193,6 +202,95 @@ def eras(d: pl.DataFrame) -> list[dict]:
     return rows
 
 
+KEPT_COLS = ["league", "model", "era", "term", "scale", "estimate", "se", "lo", "hi", "n", "censored",
+             "clusters", "droppedTeams"]
+KEPT_SCHEMA = {"league": pl.Utf8, "model": pl.Utf8, "era": pl.Utf8, "term": pl.Utf8, "scale": pl.Utf8,
+               "estimate": pl.Float64, "se": pl.Float64, "lo": pl.Float64, "hi": pl.Float64, "n": pl.Int64,
+               "censored": pl.Int64, "clusters": pl.Int64, "droppedTeams": pl.Utf8}
+
+
+def fit_censored(d: pl.DataFrame, league: str, model: str, era: str, outcome, scale: str) -> list[dict]:
+    """Decision 20: a Tobit with a per-game censoring point from outcome
+    (lib.log_outcome or lib.flag_outcome), the model 1 design, team-season
+    clusters. A team with every game censored leaves, as in model 1."""
+    _, cens, _ = outcome(d)
+    allc = (d.with_columns(pl.Series("_c", cens)).group_by("homeTeamId").agg(pl.col("_c").all().alias("all"))
+            .filter("all")["homeTeamId"])
+    dropped = sorted(allc.to_list())
+    m = d.filter(~pl.col("homeTeamId").is_in(dropped))
+    y, cens, c = outcome(m)
+    X, names = lib.design_matrix(m)
+    rank = np.linalg.matrix_rank(X)
+    if rank < X.shape[1]:
+        raise SystemExit(f"{model} {league} {era}: design rank {rank} of {X.shape[1]} columns")
+    cl = clusters(m)
+    fit = lib.tobit_fit(y, cens, X, cl, c=c)
+    extra = {"n": fit["n"], "censored": fit["censored"], "clusters": len(set(cl)),
+             "droppedTeams": " ".join(str(t) for t in dropped)}
+    rows = term_rows(league, model, names, fit["b"], fit["cov"], scale, extra)
+    p = len(names)
+    se_s = math.sqrt(fit["cov"][p, p])
+    rows.append({"league": league, "model": model, "term": "sigma", "scale": "log" if scale == "percent" else scale,
+                 "estimate": fit["s"], "se": se_s, "lo": fit["s"] - lib.Z95 * se_s,
+                 "hi": fit["s"] + lib.Z95 * se_s, **extra})
+    # Keep the linear-scale win terms for the era differences.
+    for term in ("winPctToDate", "lastWinPct"):
+        j = names.index(term)
+        rows.append({"league": league, "model": model, "term": f"{term}Linear", "scale": "linear",
+                     "estimate": lib.WIN_STEP * fit["b"][j], "se": lib.WIN_STEP * math.sqrt(fit["cov"][j, j]),
+                     "lo": lib.WIN_STEP * (fit["b"][j] - lib.Z95 * math.sqrt(fit["cov"][j, j])),
+                     "hi": lib.WIN_STEP * (fit["b"][j] + lib.Z95 * math.sqrt(fit["cov"][j, j])), **extra})
+    return [{**r, "era": era} for r in rows]
+
+
+def kept(frame: pl.DataFrame) -> list[dict]:
+    """Decision 20. Model 3, log attendance censored at log capacity:
+    tobit_log_est (the model 1 games), tobit_log_all (bound blocks kept),
+    tobit_log_all_maxcens (bound games at their block maximum censored),
+    NBA by era for est and all; and tobit_share_flagcens (model 1 with
+    flagged sellouts censored), NBA full and its last era."""
+    rows = []
+    log_ = lib.log_outcome
+    for lg in lib.LEAGUES:
+        est, every = share_sample(frame, lg), frame.filter(pl.col("league") == lg)
+        # The bound-block games model 1 leaves out: games (n), games at
+        # their block maximum (censored), and team-seasons (clusters).
+        b = every.filter(pl.col("tier") == "bound")
+        rows.append({"league": lg, "model": "bound_blocks", "era": "all", "term": "count", "scale": "count",
+                     "estimate": None, "se": None, "lo": None, "hi": None, "n": b.height,
+                     "censored": int((b["attendance"] >= b["capacity"]).sum()),
+                     "clusters": b.select("season", "homeTeamId").unique().height, "droppedTeams": ""})
+        rows += fit_censored(est, lg, "tobit_log_est", "all", log_, "percent")
+        rows += fit_censored(every, lg, "tobit_log_all", "all", log_, "percent")
+        rows += fit_censored(every, lg, "tobit_log_all_maxcens", "all",
+                             lambda f: lib.log_outcome(f, max_censored=True), "percent")
+    nba_est, nba_all = share_sample(frame, "nba"), frame.filter(pl.col("league") == "nba")
+    for lo, hi in lib.NBA_ERAS:
+        era = f"{lo}-{hi}"
+        rows += fit_censored(nba_est.filter(pl.col("season").is_between(lo, hi)), "nba", "tobit_log_est", era,
+                             log_, "percent")
+        rows += fit_censored(nba_all.filter(pl.col("season").is_between(lo, hi)), "nba", "tobit_log_all", era,
+                             log_, "percent")
+    rows += fit_censored(nba_est, "nba", "tobit_share_flagcens", "all", lib.flag_outcome, "share")
+    lo, hi = lib.NBA_ERAS[-1]
+    rows += fit_censored(nba_est.filter(pl.col("season").is_between(lo, hi)), "nba", "tobit_share_flagcens",
+                         f"{lo}-{hi}", lib.flag_outcome, "share")
+    # Each later era minus the first, on the linear (log) scale, in log points.
+    get = {(r["model"], r["era"], r["term"]): r for r in rows}
+    first = f"{lib.NBA_ERAS[0][0]}-{lib.NBA_ERAS[0][1]}"
+    for model in ("tobit_log_est", "tobit_log_all"):
+        for lo, hi in lib.NBA_ERAS[1:]:
+            label = f"{lo}-{hi}"
+            for term in ("winPctToDate", "lastWinPct"):
+                a, b = get[(model, first, f"{term}Linear")], get[(model, label, f"{term}Linear")]
+                est, se, l, h = lib.diff_interval(a["estimate"], a["se"], b["estimate"], b["se"])
+                rows.append({"league": "nba", "model": model, "era": f"{label} minus {first}",
+                             "term": term, "scale": "logPoints", "estimate": 100 * est, "se": 100 * se,
+                             "lo": 100 * l, "hi": 100 * h, "n": None, "censored": None, "clusters": None,
+                             "droppedTeams": ""})
+    return rows
+
+
 def tables() -> tuple[pl.DataFrame, dict[str, pl.DataFrame]]:
     frame = load()
     model, curve, sell = [], [], []
@@ -218,6 +316,7 @@ def tables() -> tuple[pl.DataFrame, dict[str, pl.DataFrame]]:
         "sellout_by_win": pl.DataFrame(sell, schema={"league": pl.Utf8, "bin": pl.Utf8, "games": pl.Int64,
                                                      "sellouts": pl.Int64, "selloutShare": pl.Float64,
                                                      "lo": pl.Float64, "hi": pl.Float64}),
+        "win_model_kept": pl.DataFrame(kept(frame), schema=KEPT_SCHEMA).select(KEPT_COLS),
     }
     return frame, out
 

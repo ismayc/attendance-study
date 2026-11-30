@@ -1,0 +1,2 @@
+ok   attendance-study/index.html @390px (4 charts, 0 overlaps)
+ok   attendance-study/index.html @1280px (4 charts, 0 overlaps)

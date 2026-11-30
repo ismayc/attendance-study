@@ -347,12 +347,52 @@ The other drivers (part 3; plan approved November 25, 2026):
       (`franchise`). Chester chose this after seeing the first fit's
       ratio (0.77 on share).
 
+20. **The kept-games model and the flag-tier censoring check**
+    (`python/06_win_model.py` `kept()`, `R/win_model.R`,
+    `output/win_model_kept.csv`). Closes the two "model work remaining"
+    parts of review finding AT-4 (November 28, 2026). Chester's choices of
+    November 29, 2026, made before any fit: model 1 stays the headline and
+    the new fits are robustness rows, with the summary saying so if the
+    era pattern changes; the flag check goes in the same change.
+    - **Model 3, Tobit on log attendance** (`lib.log_outcome`): the model 1
+      design and team-season clusters, with a censoring point per game.
+      A repeat or flag block game at or above capacity is censored at log
+      capacity; a bound block game is uncensored, as its capacity is
+      unknown. `tobit_fit` already took a per-row censoring point.
+      Samples: `tobit_log_est` (the model 1 games, so the comparison with
+      `tobit_log_all` isolates the selection on one scale),
+      `tobit_log_all` (every model game, bound blocks kept), and
+      `tobit_log_all_maxcens` (a bound game at its block maximum censored
+      there, for unseen sellouts in bound blocks). NBA `est` and `all` also
+      by era, with later-minus-first differences in log points.
+    - **Flag check, `tobit_share_flagcens`** (`lib.flag_outcome`): model 1
+      with a game censored when share >= 1 or the sellout flag is 1, at
+      min(share, 1); NBA full sample and 2009-25.
+    - `bound_blocks` rows count the bound games (`n`), those at their
+      block maximum (`censored`), and their team-seasons (`clusters`):
+      NBA 8,696, 256, and 235. One NBA team-season has both a bound and an
+      estimated block, so `tobit_log_all` has 234 more clusters, not 235.
+    - **Result (November 29, 2026).** NBA this season per +10 points:
+      +4.54% (3.76 to 5.33) on the model 1 games, +5.34% (4.60 to 6.07)
+      with bound blocks kept, +5.35% with bound maxima censored. These
+      equal the review's `m3.R` values. Last season: 3.84% and 3.72%.
+      With every game, last minus this is -1.54% (-2.78 to -0.28); on the
+      model 1 games it is not distinguishable from zero. The era fall
+      holds with the bound games kept: 8.90%, 4.67%, 3.37%, last minus
+      first -5.22 log points (-6.80 to -3.63), against -4.30 (-6.16 to
+      -2.44) on the model 1 games, so the bound games do not explain it.
+      Flag check: 3.48 points (2.91 to 4.04) for the full sample against
+      model 1's 3.22, and 2.66 (2.10 to 3.21) for 2009-25 against 2.23;
+      the last era still sits below the first era's interval (3.74 to
+      6.11). WNBA: +2.84% (1.50 to 4.20) with every game, +0.33% (-1.06
+      to +1.74) on the 515 model 1 games.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
 
-- None for part 3. Next candidates: the arena-boom test of the NBA sigma
-  drop; the remaining WNBA known-home-absence effect.
+- None open. Not yet done: how the weight on the two records changes
+  within a season (story.md, "the study does not yet estimate").
 
 ## Data checks
 

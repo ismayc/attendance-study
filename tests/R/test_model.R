@@ -81,3 +81,40 @@ test_that("diff_interval gives the difference and its interval", {
   v <- diff_interval(0.02, 0.003, 0.05, 0.004)
   expect_equal(v, c(0.03, 0.005, 0.03 - Z95 * 0.005, 0.03 + Z95 * 0.005), tolerance = 1e-12)
 })
+
+# Decision 20: per-row censoring points (rows 4, 6, 8, and 9 censored).
+C_ROW <- c(1, 1, 1, 0.6, 1, 0.9, 1, 0.9, 0.85, 1)
+
+test_that("a censoring point per row matches survival::survreg", {
+  cens <- Y_OPEN >= C_ROW
+  y <- pmin(Y_OPEN, C_ROW)
+  fit <- tobit_fit(y, cens, design(), CL, c = C_ROW)
+  sr <- survival::survreg(survival::Surv(y, !cens) ~ X1, dist = "gaussian")
+  expect_equal(fit$censored, 4L)
+  expect_equal(unname(fit$b), unname(coef(sr)), tolerance = 1e-6)
+  expect_equal(fit$s, sr$scale, tolerance = 1e-6)
+})
+
+outcome_frame <- function() tibble::tibble(
+  tier = c("repeat", "repeat", "flag", "bound", "bound"),
+  attendance = c(100L, 90L, 105L, 80L, 70L), capacity = c(100, 100, 100, 80, 80))
+
+test_that("log_outcome censors estimated blocks only", {
+  o <- log_outcome(outcome_frame())
+  expect_equal(o$cens, c(TRUE, FALSE, TRUE, FALSE, FALSE))
+  expect_equal(o$y, log(c(100, 90, 100, 80, 70)))
+  expect_equal(o$c, log(c(100, 100, 100, 80, 80)))
+})
+
+test_that("log_outcome with max_censored censors a bound game at its block maximum", {
+  o <- log_outcome(outcome_frame(), max_censored = TRUE)
+  expect_equal(o$cens, c(TRUE, FALSE, TRUE, TRUE, FALSE))
+  expect_equal(o$y, log(c(100, 90, 100, 80, 70)))
+})
+
+test_that("flag_outcome censors a flagged game at its own share", {
+  o <- flag_outcome(tibble::tibble(share = c(1, 0.97, 0.90, 1.04), sellout = c(0L, 1L, 0L, NA)))
+  expect_equal(o$cens, c(TRUE, TRUE, FALSE, TRUE))
+  expect_equal(o$c, c(1, 0.97, 0.90, 1))
+  expect_equal(o$y, c(1, 0.97, 0.90, 1))
+})
