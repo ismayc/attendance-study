@@ -20,6 +20,9 @@ Figures:
                          stars named (road_draw.csv)
   fig4_sigma_arena_py    sigma before and after the 1994-99 arena moves,
                          movers and stayers (sigma_arena.csv)
+  fig5_phase_split_py    NBA effect of +10 points of this season's and
+                         last season's record in each third of the season
+                         (win_model_phase.csv, decision 21)
 
 Run:  python -I python/13_figures.py   (then report_builder.py builds the page)
 """
@@ -159,10 +162,34 @@ def fig4() -> go.Figure:
     return f
 
 
+def fig5() -> go.Figure:
+    p = pl.read_csv(OUT / "win_model_phase.csv").filter((pl.col("league") == "nba")
+                                                        & (pl.col("model") == "tobit_share"))
+    f = go.Figure()
+    ticks = [("early", "First third"), ("middle", "Middle third"), ("late", "Last third")]
+    for term, color, off, name in (("winPctToDate", BLUE, -0.06, "This season's record (to date)"),
+                                   ("lastWinPct", ORANGE, 0.06, "Last season's record")):
+        rows = [p.filter((pl.col("phase") == ph) & (pl.col("term") == term)).row(0, named=True) for ph, _ in ticks]
+        xs = [i + off for i in range(len(ticks))]
+        for x, r in zip(xs, rows):
+            f.add_trace(go.Scatter(x=[x, x], y=[100 * r["lo"], 100 * r["hi"]], mode="lines",
+                                   line=dict(color=color, width=2), showlegend=False, hoverinfo="skip"))
+        f.add_trace(go.Scatter(x=xs, y=[100 * r["estimate"] for r in rows], mode="lines+markers",
+                               line=dict(color=color, width=3), marker=dict(size=11), name=name,
+                               customdata=[t for _, t in ticks],
+                               hovertemplate="%{customdata}: %{y:+.1f} points<extra></extra>"))
+    f.update_layout(**layout("NBA: which record moves the crowd, by part of the season",
+                             "Part of the home team's season", "Points of capacity per +10 points"))
+    f.update_xaxes(tickvals=[0, 1, 2], ticktext=[t for _, t in ticks], range=[-0.4, 2.4])
+    f.update_yaxes(rangemode="tozero")
+    return f
+
+
 def main() -> int:
     FIG.mkdir(exist_ok=True)
     for name, fn in (("fig1_sellout_curve_py", fig1), ("fig2_era_effect_py", fig2),
-                     ("fig3_road_draw_py", fig3), ("fig4_sigma_arena_py", fig4)):
+                     ("fig3_road_draw_py", fig3), ("fig4_sigma_arena_py", fig4),
+                     ("fig5_phase_split_py", fig5)):
         fn().write_html(FIG / f"{name}.html", include_plotlyjs="cdn", full_html=True)
         print(f"wrote figures/{name}.html")
     return 0

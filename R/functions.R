@@ -251,7 +251,7 @@ model_frame <- function(games, cap, records) {
   g <- games[games$status == "ok" & !games$neutral & !is.na(games$attendance) & !covid, ]
   blocks <- cap |> filter(tier != "secondary") |>
     select(league, season, homeTeamId, arenaId, tier, capacity)
-  rec <- records |> select(gameId, homeTeamId = teamId, priorGames, priorWins)
+  rec <- records |> select(gameId, homeTeamId = teamId, priorGames, priorWins, seasonGames)
   last <- records |>
     distinct(league, season, teamId, seasonWins, seasonGames) |>
     transmute(league, season = season + 1L, homeTeamId = teamId, lastWinPct = seasonWins / seasonGames)
@@ -267,7 +267,7 @@ model_frame <- function(games, cap, records) {
            wday = as.POSIXlt(as.Date(gameDate))$wday,
            fri = as.integer(wday == 5), sat = as.integer(wday == 6), sun = as.integer(wday == 0)) |>
     select(gameId, league, season, homeTeamId, gameDate, attendance, tier, capacity, share, censored,
-           winPctToDate, lastWinPct, fri, sat, sun, sellout) |>
+           winPctToDate, lastWinPct, fri, sat, sun, sellout, priorGames, seasonGames) |>
     arrange(gameId)
 }
 
@@ -303,6 +303,32 @@ design_matrix <- function(frame) {
     }
   }
   X
+}
+
+# Decision 21: thirds of the home team's season (see python/lib.py
+# phase_index). 0 early, 1 middle, 2 late; an exact third goes later.
+PHASES <- c("early", "middle", "late")
+phase_index <- function(prior_games, season_games) {
+  p <- as.numeric(prior_games); s <- as.numeric(season_games)
+  as.integer(3 * p >= s) + as.integer(3 * p >= 2 * s)
+}
+
+# design_matrix with winPctToDate and lastWinPct each split by phase, then
+# phase_middle and phase_late, then the rest (see python/lib.py phase_design).
+phase_design <- function(frame) {
+  X <- design_matrix(frame)
+  ph <- phase_index(frame$priorGames, frame$seasonGames)
+  out <- cbind(intercept = X[, "intercept"])
+  for (term in c("winPctToDate", "lastWinPct")) for (k in seq_along(PHASES)) {
+    out <- cbind(out, X[, term] * (ph == k - 1))
+    colnames(out)[ncol(out)] <- paste0(term, "_", PHASES[k])
+  }
+  for (k in 2:3) {
+    out <- cbind(out, as.numeric(ph == k - 1))
+    colnames(out)[ncol(out)] <- paste0("phase_", PHASES[k])
+  }
+  rest <- setdiff(colnames(X), c("intercept", "winPctToDate", "lastWinPct"))
+  cbind(out, X[, rest, drop = FALSE])
 }
 
 require_finite <- function(y, X) {

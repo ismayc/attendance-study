@@ -357,7 +357,8 @@ def win_records(logs: pl.DataFrame) -> pl.DataFrame:
 
 
 MODEL_COLS = ["gameId", "league", "season", "homeTeamId", "gameDate", "attendance", "tier", "capacity",
-              "share", "censored", "winPctToDate", "lastWinPct", "fri", "sat", "sun", "sellout"]
+              "share", "censored", "winPctToDate", "lastWinPct", "fri", "sat", "sun", "sellout",
+              "priorGames", "seasonGames"]
 
 
 def model_frame(games: pl.DataFrame, cap: pl.DataFrame, records: pl.DataFrame) -> pl.DataFrame:
@@ -370,7 +371,7 @@ def model_frame(games: pl.DataFrame, cap: pl.DataFrame, records: pl.DataFrame) -
         covid = covid | ((pl.col("league") == lg) & pl.col("season").is_in(list(seasons)))
     g = games.filter((pl.col("status") == "ok") & ~pl.col("neutral") & pl.col("attendance").is_not_null() & ~covid)
     blocks = cap.filter(pl.col("tier") != "secondary").select("league", "season", "homeTeamId", "arenaId", "tier", "capacity")
-    rec = records.select("gameId", pl.col("teamId").alias("homeTeamId"), "priorGames", "priorWins")
+    rec = records.select("gameId", pl.col("teamId").alias("homeTeamId"), "priorGames", "priorWins", "seasonGames")
     last = (records.group_by("league", "season", "teamId").agg(pl.col("seasonWins").first(), pl.col("seasonGames").first())
             .select("league", (pl.col("season") + 1).alias("season"), pl.col("teamId").alias("homeTeamId"),
                     (pl.col("seasonWins") / pl.col("seasonGames")).alias("lastWinPct")))
@@ -406,6 +407,41 @@ def design_matrix(frame: pl.DataFrame) -> tuple[np.ndarray, list[str]]:
             cols.append((v == lev).astype(float))
             names.append(f"{prefix}{lev}")
     return np.column_stack(cols), names
+
+
+# Decision 21: thirds of the home team's season.
+PHASES = ["early", "middle", "late"]
+
+
+def phase_index(prior_games, season_games) -> np.ndarray:
+    """0 early (fewer than a third of the team's season games before this
+    one), 1 middle (fewer than two thirds), 2 late. Integer arithmetic, so
+    an exact third goes to the later phase."""
+    p = np.asarray(prior_games, dtype=np.int64)
+    s = np.asarray(season_games, dtype=np.int64)
+    return (3 * p >= s).astype(np.int64) + (3 * p >= 2 * s).astype(np.int64)
+
+
+def phase_design(frame: pl.DataFrame) -> tuple[np.ndarray, list[str]]:
+    """The design_matrix columns with winPctToDate and lastWinPct each
+    replaced by one column per phase (term_early, term_middle, term_late),
+    then phase_middle and phase_late main effects, then the rest."""
+    X, names = design_matrix(frame)
+    ph = phase_index(frame["priorGames"].to_numpy(), frame["seasonGames"].to_numpy())
+    cols, out = [X[:, 0]], ["intercept"]
+    for term in ("winPctToDate", "lastWinPct"):
+        x = X[:, names.index(term)]
+        for k, lab in enumerate(PHASES):
+            cols.append(x * (ph == k))
+            out.append(f"{term}_{lab}")
+    for k, lab in enumerate(PHASES[1:], start=1):
+        cols.append((ph == k).astype(float))
+        out.append(f"phase_{lab}")
+    for j, n in enumerate(names):
+        if n not in ("intercept", "winPctToDate", "lastWinPct"):
+            cols.append(X[:, j])
+            out.append(n)
+    return np.column_stack(cols), out
 
 
 def log_outcome(frame: pl.DataFrame, max_censored: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

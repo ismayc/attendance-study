@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lib  # noqa: E402
 
 MATCH_MIN = 0.99
-# Looked at November 25, 2026 (docs/findings/star-absence.md): WNBA 1997
+# Looked at November 25, 2026 (working notes, not published): WNBA 1997
 # has 7 team-games 1 to 19 points high (no attendance that season, so out of
 # the model anyway); WNBA 1998 has 3 team-games 2 to 9 points off, 295 of
 # 298 matched, too small to move a top-10 scoring rank.

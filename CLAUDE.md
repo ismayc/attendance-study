@@ -5,9 +5,9 @@ win percentage in the NBA and the WNBA, the crowd a visiting team brings
 (the road draw), and the other drivers of a game's crowd. Personal research
 in the basketball-data-science family (backlog:
 `../hub/ideas/historical-analysis-ideas.md`, "does winning fill the arena,
-and what else does?"). Decisions and their dates: `docs/design.md`. Private
-repo with no release date set; keep findings and working notes out of
-anything that will go public.
+and what else does?"). Decisions and their dates: `docs/design.md`. Publish
+prepared November 30, 2026: once the repo is public, findings and working
+notes live in the project memory, never in the repo.
 
 ## Data context
 
@@ -31,7 +31,7 @@ anything that will go public.
   values are configured (curtained) capacities that change by season.
 - **Known issues** (sample of November 10, 2026, and the census of
   November 11, 2026, WNBA all seasons and NBA 2023-24 on; see
-  `docs/findings/attendance-census-first-batch.md`):
+  working notes, not published):
   - Use V3, not `BoxScoreSummaryV2`: V2 returns None for NBA 2025-26.
   - WNBA 1997, 2002, and 2003 have no attendance (0 of 112, 1 of 256, 0
     of 238). WNBA 2020 has records but no attendance. Single empty games
@@ -43,7 +43,7 @@ anything that will go public.
     and Phoenix 2024-25), so a new ID is not proof of a move, and it
     stays the same across real moves (Portland 1995-96, Utah 1991-92, and
     others), so the same ID is not proof of no move
-    (`docs/findings/capacity-review-flags.md`).
+    (working notes, not published).
   - The V3 arena name is often the current name, not the historical one
     (a 1996 Celtics game says TD Garden), but not always (a 1997 Sparks
     game says Great Western Forum). It cannot date an arena move until the

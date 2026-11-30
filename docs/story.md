@@ -5,10 +5,11 @@ the NBA and the WNBA, and what else moves a game's crowd: the visiting
 team, a star's absence, the day and the date, a playoff race, and a new
 arena. It covers 55,602 regular-season games, every NBA season from
 1983-84 to 2025-26 and every WNBA season from 1997 to 2026, 53,992 of
-them with an attendance count. The short answer: winning fills seats, last
-season's record matters about as much as this season's in both leagues,
-a few visiting teams fill other teams' arenas, and a playoff race shows
-no detectable effect beyond the record that made it.
+them with an attendance count. The short answer: winning fills seats;
+over a whole season, last season's record matters about as much as this
+season's in both leagues, but it leads early in a season and trails by
+the end; a few visiting teams fill other teams' arenas; and a playoff
+race shows no detectable effect beyond the record that made it.
 
 ## How a sold-out arena hides demand
 
@@ -45,9 +46,30 @@ points (2.3 to 3.6) per +10 points. The difference between the two,
 data. One reading: fans buy on reputation as well as form, and many
 tickets sell before a season's record exists. Another: early in a
 season the record to date rests on a few games, so last season's record
-stands in for team quality until this season's settles. This is an
-average over the whole season; the study does not yet estimate how the
-split between the two records changes as a season goes on.
+stands in for team quality until this season's settles.
+
+### Early in a season, last season counts more
+
+That season average hides a change inside the season. Split each home
+team's season into thirds by the games it has played, and the two
+records trade places. Per +10 points, in the first third, last season's
+record is worth 3.5 points of capacity (2.9 to 4.2) and this season's
+is worth 1.8 (1.4 to 2.3): last season's leads by 1.7 points (0.7
+to 2.7). In the last third, this season's record adds 5.0 points (4.3
+to 5.8) and last season's adds 2.0 (1.3 to 2.7), so last season's lead
+is now -3.0 points (-4.3 to -1.8). From the first third to the last,
+that lead changes by -4.7 points (-5.8 to -3.6), a clear change.
+
+This fits the second reading above. A record over a few games says
+little about a team, so early demand follows last season. Part of the
+low early effect of this season's record is that noise in a short
+record, which is the same reading in other words, not a separate cause.
+The WNBA log-attendance model shows the same turn: last season's lead
+of 3.6% (0.8% to 6.5%) in the first third becomes -0.7% (-3.9% to
++2.6%) in the last, a change of -4.2% (-6.5% to -1.7%). The 515 WNBA
+games in the sellout-aware model are too few to split this way.
+
+{{fig:fig5_phase_split_py|The effect of +10 points of each record on NBA demand in each third of the home team's season, with 95% intervals. Last season's record leads in the first third; this season's leads in the last.}}
 
 In sellouts, for a team whose record last season was .500: the model
 gives a 29% chance of a sellout at a .200 record, 51% at .500, and 73%
@@ -231,9 +253,10 @@ reliable number, so the study describes them and does not estimate them.
 ## What a team can use from this
 
 - Last season's record carries about as much weight as this season's in
-  both leagues, averaged over a season. A team coming off a bad year
-  starts the next one behind; how long that lasts into the season is not
-  yet measured.
+  both leagues, averaged over a season, but it weighs most in the first
+  third and least in the last. A team coming off a bad year starts the
+  next one behind, and a winning start closes the gap as the season
+  goes on.
 - Promote the visitors and the dates that sell: the star teams, the
   weekend, the final home game, and, in the WNBA, the day games (part of
   their pull may come from group promotions).

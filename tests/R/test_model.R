@@ -118,3 +118,47 @@ test_that("flag_outcome censors a flagged game at its own share", {
   expect_equal(o$c, c(1, 0.97, 0.90, 1))
   expect_equal(o$y, c(1, 0.97, 0.90, 1))
 })
+
+# Decision 21: thirds of the season.
+test_that("phase_index puts an exact third in the later phase", {
+  expect_equal(phase_index(c(5, 11, 12, 23, 24, 27, 28, 54, 55), c(36, 36, 36, 36, 36, 82, 82, 82, 82)),
+               c(0, 0, 1, 1, 2, 0, 1, 1, 2))
+})
+
+test_that("phase_design splits each win term by phase", {
+  f <- data.frame(season = c(2000, 2000, 2000, 2001, 2001, 2001), homeTeamId = c(1, 1, 2, 1, 2, 2),
+                  winPctToDate = c(0.2, 0.4, 0.6, 0.5, 0.7, 0.9), lastWinPct = c(0.3, 0.3, 0.5, 0.6, 0.4, 0.4),
+                  fri = c(0, 1, 0, 0, 0, 1), sat = c(0, 0, 1, 0, 1, 0), sun = c(1, 0, 0, 0, 0, 0),
+                  priorGames = c(5, 30, 60, 10, 40, 70), seasonGames = rep(82, 6))
+  X <- phase_design(f)
+  expect_equal(colnames(X), c("intercept", "winPctToDate_early", "winPctToDate_middle", "winPctToDate_late",
+                              "lastWinPct_early", "lastWinPct_middle", "lastWinPct_late", "phase_middle",
+                              "phase_late", "fri", "sat", "sun", "season_2001", "team_2"))
+  expect_equal(unname(X[, 2]), c(0.2, 0, 0, 0.5, 0, 0))
+  expect_equal(unname(X[, 4]), c(0, 0, 0.6, 0, 0, 0.9))
+  expect_equal(unname(X[, 6]), c(0, 0.3, 0, 0, 0.4, 0))
+  expect_equal(unname(X[, 8]), c(0, 1, 0, 0, 1, 0))
+  expect_equal(unname(X[, 9]), c(0, 0, 1, 0, 0, 1))
+  X0 <- design_matrix(f)
+  expect_equal(unname(rowSums(X[, 2:4])), unname(X0[, "winPctToDate"]))
+  expect_equal(unname(rowSums(X[, 5:7])), unname(X0[, "lastWinPct"]))
+})
+
+test_that("phase_design recovers a split that changes by phase", {
+  set.seed(21)
+  n <- 3000
+  day <- sample(0:3, n, TRUE)
+  f <- data.frame(season = sample(2000:2003, n, TRUE), homeTeamId = sample(1:5, n, TRUE),
+                  winPctToDate = runif(n, 0.2, 0.8), lastWinPct = runif(n, 0.2, 0.8),
+                  fri = as.numeric(day == 1), sat = as.numeric(day == 2), sun = as.numeric(day == 3),
+                  priorGames = sample(5:81, n, TRUE), seasonGames = 82)
+  X <- phase_design(f)
+  truth <- setNames(numeric(ncol(X)), colnames(X))
+  truth["intercept"] <- 0.5
+  truth[paste0("winPctToDate_", PHASES)] <- c(0.1, 0.3, 0.5)
+  truth[paste0("lastWinPct_", PHASES)] <- c(0.4, 0.3, 0.2)
+  y <- drop(X %*% truth) + rnorm(n, 0, 0.01)
+  fit <- ols_fit(y, X, as.character(seq_len(n) %% 50))
+  for (nm in c(paste0("winPctToDate_", PHASES), paste0("lastWinPct_", PHASES)))
+    expect_equal(unname(fit$b[match(nm, colnames(X))]), unname(truth[nm]), tolerance = 0.01)
+})

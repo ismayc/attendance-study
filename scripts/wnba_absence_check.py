@@ -1,5 +1,5 @@
 """The WNBA known-home-star-absence check of November 26, 2026
-(docs/findings/star-absence.md). A diagnostic, not part of the gate: it
+(working notes, not published). A diagnostic, not part of the gate: it
 writes nothing and prints the fits, the event table, and each team-season
 with a season-ending home star absence (names from the local archive).
 

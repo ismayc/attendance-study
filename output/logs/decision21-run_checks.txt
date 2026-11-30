@@ -1,0 +1,39 @@
+=== unit tests: Python (pytest) ===
+..................................................................       [100%]
+66 passed in 0.47s
+
+=== unit tests: R (testthat) ===
+231 R expectations passed
+
+=== harvest cache: every file reads, no stray .part files ===
+harvest cache: ok
+
+=== game table: reproduces, log and home-team gates ===
+games: 55612 rows, 0 problems, file reproduces
+
+=== step 3: coverage and sellout tables reproduce ===
+coverage: ok
+
+=== step 4: capacity and Wikipedia tables reproduce ===
+capacity: ok
+
+=== part 1: win-attendance model tables reproduce ===
+win model: ok
+
+=== part 2: road draw tables reproduce ===
+road draw: ok
+
+=== part 3: player games (points and inactive gates) and star tables reproduce ===
+player games: ok
+star absence: ok
+
+=== part 3: standings cache, driver gates, and driver tables reproduce ===
+standings cache: ok
+drivers: ok
+
+=== the arena-boom sigma test (decision 19) reproduces ===
+sigma arena: ok
+
+=== reconciliation: R vs Python, every table ===
+reconcile: ok
+exit 0

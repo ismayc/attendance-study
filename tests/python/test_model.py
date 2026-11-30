@@ -175,3 +175,64 @@ def test_flag_outcome_censors_a_flagged_game_at_its_own_share(lib):
     assert cens.tolist() == [True, True, False, True]
     assert c == pytest.approx([1.0, 0.97, 0.90, 1.0])
     assert y == pytest.approx([1.0, 0.97, 0.90, 1.0])
+
+
+# Decision 21: thirds of the season.
+def test_phase_index_puts_an_exact_third_in_the_later_phase(lib):
+    prior = [5, 11, 12, 23, 24, 27, 28, 54, 55]
+    season = [36, 36, 36, 36, 36, 82, 82, 82, 82]
+    assert lib.phase_index(prior, season).tolist() == [0, 0, 1, 1, 2, 0, 1, 1, 2]
+
+
+def phase_frame():
+    return pl.DataFrame({
+        "season": [2000, 2000, 2000, 2001, 2001, 2001],
+        "homeTeamId": [1, 1, 2, 1, 2, 2],
+        "winPctToDate": [0.2, 0.4, 0.6, 0.5, 0.7, 0.9],
+        "lastWinPct": [0.3, 0.3, 0.5, 0.6, 0.4, 0.4],
+        "fri": [0, 1, 0, 0, 0, 1], "sat": [0, 0, 1, 0, 1, 0], "sun": [1, 0, 0, 0, 0, 0],
+        "priorGames": [5, 30, 60, 10, 40, 70],
+        "seasonGames": [82, 82, 82, 82, 82, 82],
+    })
+
+
+def test_phase_design_splits_each_win_term_by_phase(lib):
+    X, names = lib.phase_design(phase_frame())
+    assert names == ["intercept", "winPctToDate_early", "winPctToDate_middle", "winPctToDate_late",
+                     "lastWinPct_early", "lastWinPct_middle", "lastWinPct_late", "phase_middle", "phase_late",
+                     "fri", "sat", "sun", "season_2001", "team_2"]
+    # Phases: early, middle, late, early, middle, late.
+    assert X[:, 1].tolist() == [0.2, 0, 0, 0.5, 0, 0]
+    assert X[:, 3].tolist() == [0, 0, 0.6, 0, 0, 0.9]
+    assert X[:, 5].tolist() == [0, 0.3, 0, 0, 0.4, 0]
+    assert X[:, 7].tolist() == [0, 1, 0, 0, 1, 0]
+    assert X[:, 8].tolist() == [0, 0, 1, 0, 0, 1]
+    # The phase terms sum back to the unsplit columns.
+    X0, n0 = lib.design_matrix(phase_frame())
+    assert X[:, 1:4].sum(axis=1) == pytest.approx(X0[:, n0.index("winPctToDate")])
+    assert X[:, 4:7].sum(axis=1) == pytest.approx(X0[:, n0.index("lastWinPct")])
+
+
+def test_phase_design_recovers_a_split_that_changes_by_phase(lib):
+    rng = np.random.default_rng(21)
+    n = 3000
+    prior = rng.integers(5, 82, n)
+    day = rng.integers(0, 4, n)
+    f = pl.DataFrame({
+        "season": rng.integers(2000, 2004, n), "homeTeamId": rng.integers(1, 6, n),
+        "winPctToDate": rng.uniform(0.2, 0.8, n), "lastWinPct": rng.uniform(0.2, 0.8, n),
+        "fri": (day == 1).astype(int), "sat": (day == 2).astype(int), "sun": (day == 3).astype(int),
+        "priorGames": prior, "seasonGames": np.full(n, 82),
+    })
+    X, names = lib.phase_design(f)
+    truth = np.zeros(len(names))
+    truth[names.index("intercept")] = 0.5
+    for term, vals in (("winPctToDate", (0.1, 0.3, 0.5)), ("lastWinPct", (0.4, 0.3, 0.2))):
+        for lab, v in zip(lib.PHASES, vals):
+            truth[names.index(f"{term}_{lab}")] = v
+    y = X @ truth + rng.normal(0, 0.01, n)
+    fit = lib.ols_fit(y, X, [str(i % 50) for i in range(n)])
+    for term in ("winPctToDate", "lastWinPct"):
+        for lab in lib.PHASES:
+            j = names.index(f"{term}_{lab}")
+            assert fit["b"][j] == pytest.approx(truth[j], abs=0.01)

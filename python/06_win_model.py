@@ -27,6 +27,11 @@ lib.model_frame) and writes three committed tables:
                             all, era differences in log points; and
                             tobit_share_flagcens, model 1 with flagged
                             sellouts censored at their own share
+  output/win_model_phase.csv decision 21: the two win terms and last minus
+                            this per third of the season (early, middle,
+                            late), late minus early for each, the phase
+                            main effects, and games per phase; model 1
+                            for both leagues and model 2 for the WNBA
 
 Each model also has a lastMinusThis row (last season's effect minus this
 season's, per +10 points, from the full covariance: the test behind any
@@ -291,6 +296,90 @@ def kept(frame: pl.DataFrame) -> list[dict]:
     return rows
 
 
+PHASE_COLS = ["league", "model", "phase", "term", "scale", "estimate", "se", "lo", "hi", "n", "censored",
+              "clusters", "droppedTeams"]
+PHASE_SCHEMA = {"league": pl.Utf8, "model": pl.Utf8, "phase": pl.Utf8, "term": pl.Utf8, "scale": pl.Utf8,
+                "estimate": pl.Float64, "se": pl.Float64, "lo": pl.Float64, "hi": pl.Float64, "n": pl.Int64,
+                "censored": pl.Int64, "clusters": pl.Int64, "droppedTeams": pl.Utf8}
+
+
+def combo(a: np.ndarray, b: np.ndarray, cov: np.ndarray, scale: str) -> tuple[float, float, float, float]:
+    """A linear combination a'b with its se from the full covariance (a is
+    padded to the covariance size); percent scale reports 100 (exp - 1)."""
+    est, se = float(a[:len(b)] @ b), math.sqrt(float(a @ cov @ a))
+    lo, hi = est - lib.Z95 * se, est + lib.Z95 * se
+    if scale == "percent":
+        est, lo, hi = (100 * (math.exp(v) - 1) for v in (est, lo, hi))
+    return est, se, lo, hi
+
+
+def fit_phase(d: pl.DataFrame, league: str, model: str) -> list[dict]:
+    """Decision 21: model 1 (tobit_share) or model 2 (ols_log_attendance)
+    with lib.phase_design. A team with every game censored leaves model 1,
+    as in fit_tobit."""
+    if model == "tobit_share":
+        allc = d.group_by("homeTeamId").agg(pl.col("censored").all().alias("all")).filter("all")["homeTeamId"]
+        dropped = sorted(allc.to_list())
+    else:
+        dropped = []
+    m = d.filter(~pl.col("homeTeamId").is_in(dropped))
+    X, names = lib.phase_design(m)
+    rank = np.linalg.matrix_rank(X)
+    if rank < X.shape[1]:
+        raise SystemExit(f"phase {model} {league}: design rank {rank} of {X.shape[1]} columns")
+    cl = clusters(m)
+    if model == "tobit_share":
+        fit = lib.tobit_fit(np.minimum(m["share"].to_numpy(), 1.0), m["censored"].to_numpy(), X, cl)
+        scale, ncens = "share", fit["censored"]
+    else:
+        fit = lib.ols_fit(np.log(m["attendance"].to_numpy().astype(float)), X, cl)
+        scale, ncens = "percent", None
+    extra = {"n": fit["n"], "censored": ncens, "clusters": len(set(cl)),
+             "droppedTeams": " ".join(str(t) for t in dropped)}
+    size = fit["cov"].shape[0]
+    ph = lib.phase_index(m["priorGames"].to_numpy(), m["seasonGames"].to_numpy())
+
+    def vec(term: str, phase: str) -> np.ndarray:
+        a = np.zeros(size)
+        if term == "lastMinusThis":
+            a[names.index(f"lastWinPct_{phase}")] = lib.WIN_STEP
+            a[names.index(f"winPctToDate_{phase}")] = -lib.WIN_STEP
+        else:
+            a[names.index(f"{term}_{phase}")] = lib.WIN_STEP
+        return a
+
+    def row(phase: str, term: str, a: np.ndarray) -> dict:
+        est, se, lo, hi = combo(a, fit["b"], fit["cov"], scale)
+        return {"league": league, "model": model, "phase": phase, "term": term, "scale": scale,
+                "estimate": est, "se": se, "lo": lo, "hi": hi, **extra}
+
+    rows = []
+    for k, phase in enumerate(lib.PHASES):
+        sel = ph == k
+        rows.append({"league": league, "model": model, "phase": phase, "term": "games", "scale": "count",
+                     "estimate": None, "se": None, "lo": None, "hi": None, "n": int(sel.sum()),
+                     "censored": int(m["censored"].to_numpy()[sel].sum()) if model == "tobit_share" else None,
+                     "clusters": len(set(c for c, s_ in zip(cl, sel) if s_)), "droppedTeams": ""})
+        for term in ("winPctToDate", "lastWinPct", "lastMinusThis"):
+            rows.append(row(phase, term, vec(term, phase)))
+        if k:
+            a = np.zeros(size)
+            a[names.index(f"phase_{phase}")] = 1.0
+            rows.append(row(phase, "phaseShift", a))
+    for term in ("winPctToDate", "lastWinPct", "lastMinusThis"):
+        rows.append(row("late minus early", term, vec(term, "late") - vec(term, "early")))
+    return rows
+
+
+def phases(frame: pl.DataFrame) -> list[dict]:
+    """Decision 21: model 1 for both leagues, model 2 for the WNBA."""
+    rows = []
+    for lg in lib.LEAGUES:
+        rows += fit_phase(share_sample(frame, lg), lg, "tobit_share")
+    rows += fit_phase(frame.filter(pl.col("league") == "wnba"), "wnba", "ols_log_attendance")
+    return rows
+
+
 def tables() -> tuple[pl.DataFrame, dict[str, pl.DataFrame]]:
     frame = load()
     model, curve, sell = [], [], []
@@ -317,6 +406,7 @@ def tables() -> tuple[pl.DataFrame, dict[str, pl.DataFrame]]:
                                                      "sellouts": pl.Int64, "selloutShare": pl.Float64,
                                                      "lo": pl.Float64, "hi": pl.Float64}),
         "win_model_kept": pl.DataFrame(kept(frame), schema=KEPT_SCHEMA).select(KEPT_COLS),
+        "win_model_phase": pl.DataFrame(phases(frame), schema=PHASE_SCHEMA).select(PHASE_COLS),
     }
     return frame, out
 

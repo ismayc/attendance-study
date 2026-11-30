@@ -1,4 +1,4 @@
-# Part 1 in R: the same four tables as python/06_win_model.py, from R's
+# Part 1 in R: the same tables as python/06_win_model.py, from R's
 # own game and capacity tables (data/games_r.csv, data/capacity_r.csv),
 # written to data/*_r.csv for python/03_reconcile.py.
 # Run from the repo root after R/attendance.R:  Rscript R/win_model.R
@@ -225,6 +225,77 @@ kept <- function(frame) {
     select(league, model, era, term, scale, estimate, se, lo, hi, n, censored, clusters, droppedTeams)
 }
 
+# Decision 21: model 1 or model 2 with phase_design (see fit_phase in
+# python/06_win_model.py).
+combo <- function(a, b, cov, scale) {
+  est <- sum(a[seq_along(b)] * b); se <- sqrt(drop(t(a) %*% cov %*% a))
+  v <- c(est, est - Z95 * se, est + Z95 * se)
+  if (scale == "percent") v <- 100 * (exp(v) - 1)
+  c(v[1], se, v[2], v[3])
+}
+
+fit_phase <- function(d, lg, model) {
+  dropped <- numeric(0)
+  if (model == "tobit_share") {
+    dropped <- d |> group_by(homeTeamId) |> summarise(all = all(censored)) |> filter(all)
+    dropped <- sort(dropped$homeTeamId)
+  }
+  m <- d |> filter(!homeTeamId %in% dropped)
+  X <- phase_design(m)
+  rk <- qr(X)$rank
+  if (rk < ncol(X)) stop(sprintf("phase %s %s: design rank %d of %d columns", model, lg, rk, ncol(X)))
+  cl <- clusters(m)
+  if (model == "tobit_share") {
+    fit <- tobit_fit(pmin(m$share, 1), m$censored, X, cl)
+    scale <- "share"; ncens <- fit$censored
+  } else {
+    fit <- ols_fit(log(m$attendance), X, cl)
+    scale <- "percent"; ncens <- NA_integer_
+  }
+  extra <- list(n = fit$n, censored = ncens, clusters = length(unique(cl)),
+                droppedTeams = paste(format(dropped, scientific = FALSE), collapse = " "))
+  size <- nrow(fit$cov); nm <- colnames(X)
+  ph <- phase_index(m$priorGames, m$seasonGames)
+  vec <- function(term, phase) {
+    a <- numeric(size)
+    if (term == "lastMinusThis") {
+      a[match(paste0("lastWinPct_", phase), nm)] <- WIN_STEP
+      a[match(paste0("winPctToDate_", phase), nm)] <- -WIN_STEP
+    } else a[match(paste0(term, "_", phase), nm)] <- WIN_STEP
+    a
+  }
+  row <- function(phase, term, a) {
+    v <- combo(a, fit$b, fit$cov, scale)
+    tibble::tibble(league = lg, model = model, phase = phase, term = term, scale = scale,
+                   estimate = v[1], se = v[2], lo = v[3], hi = v[4], !!!extra)
+  }
+  rows <- list()
+  for (k in seq_along(PHASES)) {
+    phase <- PHASES[k]; sel <- ph == k - 1
+    rows[[length(rows) + 1]] <- tibble::tibble(
+      league = lg, model = model, phase = phase, term = "games", scale = "count", estimate = NA_real_,
+      se = NA_real_, lo = NA_real_, hi = NA_real_, n = sum(sel),
+      censored = if (model == "tobit_share") sum(m$censored[sel]) else NA_integer_,
+      clusters = length(unique(cl[sel])), droppedTeams = "")
+    for (term in c("winPctToDate", "lastWinPct", "lastMinusThis"))
+      rows[[length(rows) + 1]] <- row(phase, term, vec(term, phase))
+    if (k > 1) {
+      a <- numeric(size); a[match(paste0("phase_", phase), nm)] <- 1
+      rows[[length(rows) + 1]] <- row(phase, "phaseShift", a)
+    }
+  }
+  for (term in c("winPctToDate", "lastWinPct", "lastMinusThis"))
+    rows[[length(rows) + 1]] <- row("late minus early", term, vec(term, "late") - vec(term, "early"))
+  bind_rows(rows)
+}
+
+phases <- function(frame) {
+  bind_rows(fit_phase(share_sample(frame, "nba"), "nba", "tobit_share"),
+            fit_phase(share_sample(frame, "wnba"), "wnba", "tobit_share"),
+            fit_phase(frame |> filter(league == "wnba"), "wnba", "ols_log_attendance")) |>
+    select(league, model, phase, term, scale, estimate, se, lo, hi, n, censored, clusters, droppedTeams)
+}
+
 model <- list(); curve <- list(); sell <- list()
 for (lg in c("nba", "wnba")) {
   d <- share_sample(frame, lg)
@@ -241,4 +312,5 @@ readr::write_csv(bind_rows(curve) |> arrange(league, winPct), file.path(ROOT, "d
 readr::write_csv(eras(share_sample(frame, "nba")), file.path(ROOT, "data", "win_model_era_r.csv"), na = "")
 readr::write_csv(bind_rows(sell), file.path(ROOT, "data", "sellout_by_win_r.csv"), na = "")
 readr::write_csv(kept(frame), file.path(ROOT, "data", "win_model_kept_r.csv"), na = "")
+readr::write_csv(phases(frame), file.path(ROOT, "data", "win_model_phase_r.csv"), na = "")
 cat(sprintf("win model (R): %d model rows, %d games in the model table\n", nrow(bind_rows(model)), nrow(frame)))

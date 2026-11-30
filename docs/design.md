@@ -30,7 +30,7 @@ Defaults taken from the family, open to change:
    2020-21, WNBA 2020 and 2021.
 
 Data limits found before building (sampled November 10, 2026, about 130
-games; evidence in `docs/findings/attendance-data-sources.md`):
+games; evidence in working notes, not published):
 
 8. **Attendance comes from `BoxScoreSummaryV3`.** V2 returns None for NBA
    2025-26. NBA values exist back to 1983-84 in the sample. WNBA values
@@ -50,7 +50,7 @@ Harvest (November 11, 2026, plan approved by Chester):
    three attempts, and a fresh process after two failed games in a row.
    One harvest at a time, enforced by a lock; `scripts/harvest_batch.sh`
    runs the queue and retries a crash (added after the collision of
-   November 11, 2026, in `docs/findings/sandbox-and-harvest-setup.md`). The
+   November 11, 2026, in working notes, not published). The
    first batch is the WNBA (1997 to 2026) and NBA 2023-24 to 2025-26; the
    rest of the NBA waits until the definitions hold on that batch.
 10. **A season is named by its start year, taken from the game ID**
@@ -99,7 +99,7 @@ of capacity only in blocks with a repeat or flag estimate, mostly 2022 on):
     flags: a game more than 5% above capacity, a change of more than 2%
     from the same team and arena's previous estimate, two sellout values.
     COVID seasons (decision 7) get no estimate. Wikipedia test and
-    failures: `docs/findings/capacity-rule-test.md`.
+    failures: working notes, not published.
 
 Win-attendance model (part 1, plan approved November 11, 2026):
 
@@ -242,7 +242,7 @@ Star absence (part 3, first step; plan approved November 25, 2026):
     - Games with no archive events (17 at the end of NBA 2012-13, one WNBA
       1998 game) leave the star sample.
     - **Amendment, November 26, 2026 (Chester, option 1 after the WNBA
-      check, `docs/findings/star-absence.md`):** a fourth sensitivity row,
+      check, working notes, not published):** a fourth sensitivity row,
       `_team_trend`, adds one time slope per home team-season
       (`lib.team_trend`: months since the league-season's first game) to
       the main model, WNBA only. Why: attendance was already high in the
@@ -386,13 +386,41 @@ The other drivers (part 3; plan approved November 25, 2026):
       the last era still sits below the first era's interval (3.74 to
       6.11). WNBA: +2.84% (1.50 to 4.20) with every game, +0.33% (-1.06
       to +1.74) on the 515 model 1 games.
+21. **The within-season split of the two records** (`python/06_win_model.py`
+    `phases()`, `R/win_model.R`, `output/win_model_phase.csv`). Chester's
+    choice of November 30, 2026 (plan approved, thirds), fixed before any
+    fit was read.
+    - **Phase** of a home game (`lib.phase_index`): early when fewer than a
+      third of the home team's season games came before it
+      (`3 * priorGames < seasonGames`), middle when fewer than two thirds,
+      late otherwise. Integer arithmetic, so an exact third goes to the
+      later phase. The PRIOR_MIN rule still applies, so early starts at
+      the sixth game.
+    - **Design** (`lib.phase_design`): the model 1 design with
+      `winPctToDate` and `lastWinPct` each replaced by one term per phase,
+      plus middle and late main effects. Team and season effects and the
+      day dummies are unchanged.
+    - **Fits:** model 1 (Tobit on share), NBA and WNBA; model 2 (OLS on log
+      attendance), WNBA. Team-season clusters. The WNBA model 1 sample is
+      515 games, so its phase rows are reported but not read.
+    - **Reported:** per phase, the two win terms and last minus this; the
+      test is late minus early for each of the three (full covariance).
+      The "stand-in" reading predicts last season's term falls and this
+      season's rises from early to late. Early records rest on few games,
+      so part of a low early this-season term is noise in the record,
+      which is that reading's own mechanism, not a separate effect.
+    - **Result (November 30, 2026).** NBA, points of capacity per +10
+      points: first third, this season 1.83 (1.36 to 2.31) and last
+      season 3.52 (2.85 to 4.18); last third, 5.02 (4.29 to 5.75) and
+      2.00 (1.30 to 2.70). Last minus this goes from +1.68 to -3.02; late
+      minus early -4.70 (-5.77 to -3.63). WNBA model 2: -4.16% (-6.53 to
+      -1.72), same direction. Finding: working notes, not published.
 
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
 
-- None open. Not yet done: how the weight on the two records changes
-  within a season (story.md, "the study does not yet estimate").
+- None open.
 
 ## Data checks
 

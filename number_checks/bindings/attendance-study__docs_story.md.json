@@ -2240,6 +2240,501 @@
    "column": "treatedClusters",
    "scale": 1,
    "abs": false
+  },
+  {
+   "token": "3.5",
+   "sign": "",
+   "before": " last season's record is worth",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "lastWinPct"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "2.9",
+   "sign": "",
+   "before": "s worth # points of capacity (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "lastWinPct"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "4.2",
+   "sign": "",
+   "before": "rth # points of capacity (# to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "lastWinPct"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.8",
+   "sign": "",
+   "before": " #) and this season's is worth",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "winPctToDate"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.4",
+   "sign": "",
+   "before": "and this season's is worth # (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "winPctToDate"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "2.3",
+   "sign": "",
+   "before": "this season's is worth # (# to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "winPctToDate"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.7",
+   "sign": "",
+   "before": " to #): last season's leads by",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "lastMinusThis"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "0.7",
+   "sign": "",
+   "before": "t season's leads by # points (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "lastMinusThis"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "2.7",
+   "sign": "",
+   "before": "ason's leads by # points (# to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "early",
+    "term": "lastMinusThis"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "5.0",
+   "sign": "",
+   "before": "ird, this season's record adds",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "winPctToDate"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "4.3",
+   "sign": "",
+   "before": "eason's record adds # points (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "winPctToDate"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "5.8",
+   "sign": "",
+   "before": "n's record adds # points (# to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "winPctToDate"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "2.0",
+   "sign": "",
+   "before": "# to #) and last season's adds",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "lastWinPct"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.3",
+   "sign": "",
+   "before": " #) and last season's adds # (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "lastWinPct"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "2.7",
+   "sign": "",
+   "before": "and last season's adds # (# to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "lastWinPct"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "3.0",
+   "sign": "-",
+   "before": ", so last season's lead is now",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "lastMinusThis"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "4.3",
+   "sign": "-",
+   "before": "eason's lead is now # points (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "lastMinusThis"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "1.8",
+   "sign": "-",
+   "before": "n's lead is now # points (# to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late",
+    "term": "lastMinusThis"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "4.7",
+   "sign": "-",
+   "before": "the last, that lead changes by",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late minus early",
+    "term": "lastMinusThis"
+   },
+   "column": "estimate",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "5.8",
+   "sign": "-",
+   "before": "hat lead changes by # points (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late minus early",
+    "term": "lastMinusThis"
+   },
+   "column": "lo",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "3.6",
+   "sign": "-",
+   "before": "lead changes by # points (# to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "nba",
+    "model": "tobit_share",
+    "phase": "late minus early",
+    "term": "lastMinusThis"
+   },
+   "column": "hi",
+   "scale": 100,
+   "abs": false
+  },
+  {
+   "token": "3.6%",
+   "sign": "",
+   "before": "me turn: last season's lead of",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "early",
+    "term": "lastMinusThis"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.8%",
+   "sign": "",
+   "before": "rn: last season's lead of #% (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "early",
+    "term": "lastMinusThis"
+   },
+   "column": "lo",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "6.5%",
+   "sign": "",
+   "before": "ast season's lead of #% (#% to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "early",
+    "term": "lastMinusThis"
+   },
+   "column": "hi",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "0.7%",
+   "sign": "-",
+   "before": "#%) in the first third becomes",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "late",
+    "term": "lastMinusThis"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "3.9%",
+   "sign": "-",
+   "before": "n the first third becomes #% (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "late",
+    "term": "lastMinusThis"
+   },
+   "column": "lo",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "2.6%",
+   "sign": "+",
+   "before": " first third becomes #% (#% to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "late",
+    "term": "lastMinusThis"
+   },
+   "column": "hi",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "4.2%",
+   "sign": "-",
+   "before": "o #%) in the last, a change of",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "late minus early",
+    "term": "lastMinusThis"
+   },
+   "column": "estimate",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "6.5%",
+   "sign": "-",
+   "before": " in the last, a change of #% (",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "late minus early",
+    "term": "lastMinusThis"
+   },
+   "column": "lo",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "1.7%",
+   "sign": "-",
+   "before": "he last, a change of #% (#% to",
+   "nth": 0,
+   "table": "output/win_model_phase.csv",
+   "where": {
+    "league": "wnba",
+    "model": "ols_log_attendance",
+    "phase": "late minus early",
+    "term": "lastMinusThis"
+   },
+   "column": "hi",
+   "scale": 1,
+   "abs": false
+  },
+  {
+   "token": "515",
+   "sign": "",
+   "before": "a change of #% (#% to #%). The",
+   "nth": 0,
+   "table": "output/win_model.csv",
+   "where": {
+    "league": "wnba",
+    "model": "tobit_share",
+    "term": "winPctToDate"
+   },
+   "column": "n",
+   "scale": 1,
+   "abs": false
   }
  ]
 }

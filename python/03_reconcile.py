@@ -22,6 +22,8 @@ PAIRS = [
     (ROOT / "output" / "win_model_era.csv", ROOT / "data" / "win_model_era_r.csv", ["league", "era", "term"]),
     (ROOT / "output" / "win_model_kept.csv", ROOT / "data" / "win_model_kept_r.csv",
      ["league", "model", "era", "term"]),
+    (ROOT / "output" / "win_model_phase.csv", ROOT / "data" / "win_model_phase_r.csv",
+     ["league", "model", "phase", "term"]),
     (ROOT / "output" / "road_draw.csv", ROOT / "data" / "road_draw_r.csv", ["league", "season", "roadTeamId"]),
     (ROOT / "output" / "road_record.csv", ROOT / "data" / "road_record_r.csv", ["league", "model", "term"]),
     (ROOT / "output" / "sellout_by_win.csv", ROOT / "data" / "sellout_by_win_r.csv", ["league", "bin"]),
