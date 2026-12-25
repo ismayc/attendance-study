@@ -71,7 +71,8 @@ Harvest (November 11, 2026, plan approved by Chester):
 
 Capacity rule (proposed November 11, 2026; **approved by Chester the same
 day, option 2**: the rule holds for both leagues, and the WNBA uses share
-of capacity only in blocks with a repeat or flag estimate, mostly 2022 on):
+of capacity only in blocks with a repeat or flag estimate, mostly 2022 on;
+corrected December 25, 2026: such blocks are the majority only from 2024):
 
 13. **Capacity is estimated per arena block**: one team's home games in one
     season at one `arenaId` (`lib.capacities`, `python/05_capacity.py`).
@@ -415,6 +416,44 @@ The other drivers (part 3; plan approved November 25, 2026):
       2.00 (1.30 to 2.70). Last minus this goes from +1.68 to -3.02; late
       minus early -4.70 (-5.77 to -3.63). WNBA model 2: -4.16% (-6.53 to
       -1.72), same direction. Finding: working notes, not published.
+
+## Second review fixes (December 25, 2026)
+
+An outside review and a verifier confirmed four findings and four minor
+ones. Each was checked against `output/` before any edit. Wording only:
+no model, sample, or table changed.
+
+1. "WNBA capacities are mostly unknown before 2022" was wrong:
+   non-secondary WNBA blocks with a repeat or flag estimate number 2 of 12
+   in 2022 and 3 of 12 in 2023, then 10 of 12 in 2024
+   (`output/capacity.csv`). The story, `CLAUDE.md`, and the approval note
+   above decision 13 now say 2024 (the note keeps its original text and
+   gains a dated correction).
+2. The WNBA Tobit sample of 515 games is only 2024 to 2026, the seasons
+   with five or more teams with a capacity estimate (`lib.SHARE_TEAMS_MIN`).
+   The story now names the window and the rule.
+3. The opening and the first takeaway said last season's record trails
+   by the end of a season in both leagues. In the WNBA the late gap is
+   -0.70% (-3.92% to +2.63%) in `output/win_model_phase.csv`, so the
+   trailing claim is now limited to the NBA, and "about as much" is
+   limited to the main models (the kept-games NBA model gives this
+   season's record the edge, as the body already said).
+4. "Sold out every road game" for a floor team holds only in the model's
+   sample (road games in arenas with a capacity estimate). The story, the
+   fig3 caption, and the fig3 legend (`python/13_figures.py`) now say so.
+5. (minor) "Where no attendance number repeats" became "where the data
+   give no capacity estimate": 5 NBA bound blocks have a repeated value
+   below the p90 guard.
+6. (minor) The fig1 caption now says the model assumes a smooth curve
+   instead of presenting "no point where it jumps" as a finding.
+7. (minor) The new-arena paragraph named WNBA expansion as too rare, but
+   it has 13 treated team-seasons, above decision 18's 10. It now reports
+   +13.1% (-6.5% to +36.7%) from `output/drivers.csv`, and names the NBA
+   terms (1 and 4) and WNBA relocation (3) as the rare ones.
+8. (minor) Player-team attributions have no source: a `DATA_SOURCES.md`
+   row now marks them general knowledge, unverified. "Teams curtain off
+   seats by season" became a reading of the data (the estimates for the
+   same WNBA arena change from season to season).
 
 ## Open design choices
 

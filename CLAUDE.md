@@ -27,8 +27,9 @@ notes live in the project memory, never in the repo.
   `arenaId`): the repeated sellout number, else the median of flagged
   sellouts, else only a bound (decision 13 in `docs/design.md`, approved
   by Chester November 11, 2026). Share of capacity uses only blocks with a
-  repeat or flag estimate; for the WNBA that is mostly 2022 on, and its
-  values are configured (curtained) capacities that change by season.
+  repeat or flag estimate; for the WNBA that is mostly 2024 on (2 of 12
+  and 3 of 12 non-secondary blocks in 2022 and 2023), and the estimates
+  for the same WNBA arena change by season.
 - **Known issues** (sample of November 10, 2026, and the census of
   November 11, 2026, WNBA all seasons and NBA 2023-24 on; see
   working notes, not published):

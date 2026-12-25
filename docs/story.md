@@ -5,11 +5,13 @@ the NBA and the WNBA, and what else moves a game's crowd: the visiting
 team, a star's absence, the day and the date, a playoff race, and a new
 arena. It covers 55,602 regular-season games, every NBA season from
 1983-84 to 2025-26 and every WNBA season from 1997 to 2026, 53,992 of
-them with an attendance count. The short answer: winning fills seats;
-over a whole season, last season's record matters about as much as this
-season's in both leagues, but it leads early in a season and trails by
-the end; a few visiting teams fill other teams' arenas; and a playoff
-race shows no detectable effect beyond the record that made it.
+them with an attendance count. The short answer: winning fills seats.
+Over a whole season, last season's record matters about as much as this
+season's in both leagues' main models. It leads early in a season in
+both leagues; by the end of an NBA season it trails, and in the WNBA the
+late gap is not distinguishable from zero. A few visiting teams fill
+other teams' arenas, and a playoff race shows no detectable effect
+beyond the record that made it.
 
 ## How a sold-out arena hides demand
 
@@ -24,10 +26,11 @@ means demand rose by 3% of the arena's seats.
 No public source gives an arena's capacity by season, so the study
 derives it from the data: a team that sells out reports the same number
 again and again, and that repeated number is the capacity. Seasons where
-no number repeats give only a lower bound and stay out of the share
-models. WNBA capacities are mostly unknown before 2022, and teams curtain
-off seats by season, so the WNBA models use the log of attendance and
-report effects in percent instead.
+the data give no capacity estimate give only a lower bound and stay out
+of the share models. WNBA capacities are mostly unknown before 2024, and
+the estimates for the same WNBA arena change from season to season, so
+the WNBA models use the log of attendance and report effects in percent
+instead.
 
 Every estimate has a 95% interval that allows for games of the same team
 and season to move together. Demand can also carry over from one season
@@ -76,7 +79,7 @@ gives a 29% chance of a sellout at a .200 record, 51% at .500, and 73%
 at .800. The day of the week matters more than a modest change in record: a
 Saturday game adds 9.6 points over a Monday to Thursday game.
 
-{{fig:fig1_sellout_curve_py|The model's chance of an NBA sellout at each record this season, with last season's record held at .500. The band is the 95% interval. A better record raises the chance steadily, with no point where it jumps.}}
+{{fig:fig1_sellout_curve_py|The model's chance of an NBA sellout at each record this season, with last season's record held at .500. The band is the 95% interval. A better record raises the chance steadily. The model assumes a smooth curve, so it cannot show a point where the chance jumps.}}
 
 In the WNBA, each +10 points of this season's record adds 2.3% to
 attendance (0.9 to 3.8), and +10 points of last season's record adds
@@ -85,9 +88,10 @@ between the two, 1.9% (-0.9% to +4.8%), is not distinguishable from zero
 in this data, so neither record is shown to matter more. These WNBA
 models use the log of attendance and do not treat a sellout as a floor.
 WNBA sellouts are common in recent seasons, which can shrink these
-effects. The sellout-aware (Tobit) model, possible only on the 515 WNBA
-games with a capacity estimate, gives +0.6 points of capacity for this
-season's record (-0.7 to +1.9).
+effects. The sellout-aware (Tobit) model is possible only on 515 WNBA
+games from 2024 to 2026, the seasons in which five or more teams have a
+capacity estimate. It gives +0.6 points of capacity for this season's
+record (-0.7 to +1.9).
 
 ### The effect shrank, and so did the spread
 
@@ -117,7 +121,7 @@ steadier, and winning moves a steadier crowd less in raw seats.
 ### The games the share model leaves out
 
 The share model needs a capacity estimate, so it leaves out 8,696 NBA
-games in 235 team-seasons where no attendance number repeats. Those
+games in 235 team-seasons where the data give no capacity estimate. Those
 teams had weaker records. A second model, on the log of attendance,
 keeps them: where capacity is known, a game at or above it counts as a
 floor; the other games count as they are. On the share model's games,
@@ -163,8 +167,9 @@ The list reads like a history of the league's stars. In the NBA:
 Magic's 1985-86 Lakers added 48.0 points of capacity on the road, Bird's
 1984-85 Celtics 45.8, and Jordan's 1992-93 Bulls 48.0. Jordan's return
 with the 2001-02 Wizards added 42.3 points (34.4 to 50.3). Some visitors sold
-out every road game, so the study can give only a floor for them: the 1995-96 Bulls at
-least 39.8 points. A season whose top visitor has only a floor may hide
+out every road game in the model's sample, which keeps only road games in
+arenas with a capacity estimate, so the study can give only a floor for
+them: the 1995-96 Bulls at least 39.8 points. A season whose top visitor has only a floor may hide
 a larger draw, and so can a floor team that sits below another team's
 estimate in the same season.
 
@@ -174,7 +179,7 @@ than the number of team effects being estimated. Read them as
 approximate: for some teams they are narrower than a model-based
 interval would be.
 
-{{fig:fig3_road_draw_py|The visiting team that added the most demand in each NBA season, in points of capacity over the average visitor. The orange points, left to right, are Bird's 1984-85 Celtics, Magic's 1985-86 Lakers, Jordan's 1992-93 Bulls and 2001-02 Wizards, LeBron's 2008-09 Cavaliers, Curry's 2016-17 Warriors, and LeBron's 2018-19 Lakers. An open triangle marks a season whose top value is only a floor (that team sold out every road game), so the true peak that season may be higher; several of these fall in the 1990s. The peaks fall as the spread of demand narrows, but the floors make the 1990s look lower than they may have been. Hover for each season's team.}}
+{{fig:fig3_road_draw_py|The visiting team that added the most demand in each NBA season, in points of capacity over the average visitor. The orange points, left to right, are Bird's 1984-85 Celtics, Magic's 1985-86 Lakers, Jordan's 1992-93 Bulls and 2001-02 Wizards, LeBron's 2008-09 Cavaliers, Curry's 2016-17 Warriors, and LeBron's 2018-19 Lakers. An open triangle marks a season whose top value is only a floor (that team sold out every road game in the model's sample), so the true peak that season may be higher; several of these fall in the 1990s. The peaks fall as the spread of demand narrows, but the floors make the 1990s look lower than they may have been. Hover for each season's team.}}
 
 In the WNBA, the 2024 Indiana Fever, Caitlin Clark's first season, added
 89% to road attendance (29% to 178%), the largest WNBA draw in the
@@ -223,9 +228,11 @@ points (0.1 to 7.7). The lower end is close to zero, and this is one of
 many driver and star terms tested, so it is the least certain result
 here. A new arena also changes the capacity that share is measured
 against. The first season is similar but less certain, 3.8 points (-1.8
-to 9.4). Expansion teams and relocations happen too rarely
-in this period, 1 to 4 team-seasons per league in most cases, to give a
-reliable number, so the study describes them and does not estimate them.
+to 9.4). NBA expansion teams and relocations happen too rarely in this
+period (1 and 4 team-seasons) to give a reliable number, and so do WNBA
+relocations (3), so the study describes them and does not estimate them.
+WNBA expansion teams, with 13 team-seasons, give +13.1% (-6.5% to
++36.7%), not distinguishable from zero.
 
 ## Limits
 
@@ -234,8 +241,8 @@ reliable number, so the study describes them and does not estimate them.
 - Capacity is derived from repeated sellout numbers, not looked up. Team
   and season effects absorb most differences in counting rules, but not
   all of them.
-- The share models leave out arena seasons where no attendance number
-  repeats. Those tend to be weaker teams with fewer sellouts, so the
+- The share models leave out arena seasons where the data give no
+  capacity estimate. Those tend to be weaker teams with fewer sellouts, so the
   record effects come mostly from the upper part of the record range. The
   log-attendance model that keeps those games gives a larger effect of
   this season's record (see "The games the share model leaves out"), so
@@ -253,9 +260,11 @@ reliable number, so the study describes them and does not estimate them.
 ## What a team can use from this
 
 - Last season's record carries about as much weight as this season's in
-  both leagues, averaged over a season, but it weighs most in the first
-  third and least in the last. A team coming off a bad year starts the
-  next one behind, and a winning start closes the gap as the season
+  both leagues' main models, averaged over a season, but it weighs most
+  in the first third. The turn is clear in the NBA, where it trails in
+  the last third; the WNBA shows the same direction, though its late gap
+  is not distinguishable from zero. A team coming off a bad year starts
+  the next one behind, and a winning start closes the gap as the season
   goes on.
 - Promote the visitors and the dates that sell: the star teams, the
   weekend, the final home game, and, in the WNBA, the day games (part of
