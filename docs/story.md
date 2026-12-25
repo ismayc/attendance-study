@@ -7,7 +7,8 @@ arena. It covers 55,602 regular-season games, every NBA season from
 1983-84 to 2025-26 and every WNBA season from 1997 to 2026, 53,992 of
 them with an attendance count. The short answer: winning fills seats.
 Over a whole season, last season's record matters about as much as this
-season's in both leagues' main models. It leads early in a season in
+season's in the NBA, and in the WNBA neither is shown to matter more. It
+leads early in a season in
 both leagues; by the end of an NBA season it trails, and in the WNBA the
 late gap is not distinguishable from zero. A few visiting teams fill
 other teams' arenas, and a playoff race shows no detectable effect
@@ -28,7 +29,7 @@ derives it from the data: a team that sells out reports the same number
 again and again, and that repeated number is the capacity. Seasons where
 the data give no capacity estimate give only a lower bound and stay out
 of the share models. WNBA capacities are mostly unknown before 2024, and
-the estimates for the same WNBA arena change from season to season, so
+the estimates for several WNBA arenas change from season to season, so
 the WNBA models use the log of attendance and report effects in percent
 instead.
 
@@ -259,11 +260,11 @@ WNBA expansion teams, with 13 team-seasons, give +13.1% (-6.5% to
 
 ## What a team can use from this
 
-- Last season's record carries about as much weight as this season's in
-  both leagues' main models, averaged over a season, but it weighs most
-  in the first third. The turn is clear in the NBA, where it trails in
-  the last third; the WNBA shows the same direction, though its late gap
-  is not distinguishable from zero. A team coming off a bad year starts
+- Averaged over a season, last season's record carries about as much
+  weight as this season's in the NBA, and in the WNBA neither is shown to
+  weigh more. It weighs most in the first third, and it turns in both
+  leagues: in the NBA it trails in the last third, and in the WNBA the
+  late gap is not distinguishable from zero. A team coming off a bad year starts
   the next one behind, and a winning start closes the gap as the season
   goes on.
 - Promote the visitors and the dates that sell: the star teams, the

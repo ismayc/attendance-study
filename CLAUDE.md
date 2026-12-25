@@ -29,7 +29,8 @@ notes live in the project memory, never in the repo.
   by Chester November 11, 2026). Share of capacity uses only blocks with a
   repeat or flag estimate; for the WNBA that is mostly 2024 on (2 of 12
   and 3 of 12 non-secondary blocks in 2022 and 2023), and the estimates
-  for the same WNBA arena change by season.
+  for several WNBA arenas change by season (7 of the 13 with two or more
+  estimated seasons).
 - **Known issues** (sample of November 10, 2026, and the census of
   November 11, 2026, WNBA all seasons and NBA 2023-24 on; see
   working notes, not published):

@@ -455,6 +455,26 @@ no model, sample, or table changed.
    seats by season" became a reading of the data (the estimates for the
    same WNBA arena change from season to season).
 
+### Second review fixes, round 2
+
+A checker found three problems in the fixes above. Each was checked
+against `output/` first. Wording only, no table changed.
+
+1. Item 8 overgeneralized: of 13 WNBA arenas with two or more seasons
+   with a repeat or flag estimate in `output/capacity.csv`, 7 change and
+   6 keep one value. The story and `CLAUDE.md` now say "several WNBA
+   arenas".
+2. "About as much" in the WNBA main model read an interval as
+   equivalence: last minus this is +1.93% (-0.90% to +4.85%) in
+   `output/win_model.csv`, and the upper end exceeds either effect. The
+   opening and the first takeaway now keep "about as much" for the NBA
+   (-0.27 points, -1.26 to +0.71) and say only that neither record is
+   shown to matter more in the WNBA.
+3. The first takeaway implied the WNBA turn is not clear. The late minus
+   early change in last minus this is -4.16% (-6.53% to -1.72%) in
+   `output/win_model_phase.csv`, so the takeaway now says it turns in both
+   leagues, and only the WNBA late level is not distinguishable from zero.
+
 ## Open design choices
 
 To settle in plan mode before the step that needs each one:
